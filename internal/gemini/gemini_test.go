@@ -90,3 +90,15 @@ func TestProblemsAreErrors(t *testing.T) {
 		t.Error("a missing key should be an error")
 	}
 }
+
+func TestNoToolsSendsNoToolSettings(t *testing.T) {
+	m, got := serve(t, 200, `{"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"Why?"}]}}]}`)
+	if _, err := m.Generate(context.Background(), chat.Request{Messages: []chat.Message{{Text: "q"}}, NoTools: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"tools", "toolConfig"} {
+		if _, ok := (*got)[0][key]; ok {
+			t.Error("sent", key)
+		}
+	}
+}

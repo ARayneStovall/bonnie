@@ -282,7 +282,7 @@ reader.addEventListener("click", (event) => {
     link.rel = "noreferrer";
   }
 });
-log.addEventListener("click", (event) => {
+document.querySelector("aside").addEventListener("click", (event) => {
   const link = event.target.closest("a");
   if (!link) return;
   if (link.classList.contains("wiki")) {

@@ -34,6 +34,12 @@ type Server struct {
 	token  string
 	hosts  []string // the Host headers the page may arrive with
 
+	model  chat.Model
+	speech transcriber // nil when the model can't transcribe
+
+	practiceMu sync.Mutex // guards drill, and one practice step at a time
+	drill      drill
+
 	chatMu sync.Mutex // one question at a time
 	talk   *chat.Conversation
 
@@ -55,6 +61,7 @@ func New(model chat.Model, ix *index.Index, editor edit.Editor, port int) (*Serv
 		return nil, err
 	}
 	s := &Server{
+		model:   model,
 		editor:  editor,
 		index:   ix,
 		token:   hex.EncodeToString(secret),
@@ -63,6 +70,7 @@ func New(model chat.Model, ix *index.Index, editor edit.Editor, port int) (*Serv
 		pending: map[string]edit.Proposal{},
 	}
 	s.talk.AllowEdits(editor)
+	s.speech, _ = model.(transcriber)
 	return s, s.Refresh()
 }
 
@@ -123,6 +131,11 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/chat", s.chat)
 	api.HandleFunc("POST /api/decide", s.decide)
 	api.HandleFunc("POST /api/undo", s.undo)
+	api.HandleFunc("POST /api/transcribe", s.transcribe)
+	api.HandleFunc("GET /api/practice/topics", s.topics)
+	api.HandleFunc("POST /api/practice/next", s.nextQuestion)
+	api.HandleFunc("POST /api/practice/answer", s.practiceAnswer)
+	api.HandleFunc("POST /api/practice/save", s.savePractice)
 
 	static := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

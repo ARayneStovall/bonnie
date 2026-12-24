@@ -109,6 +109,24 @@ refuses requests from other sites, and needs the secret in the printed address,
 which changes on every run. Raw HTML in notes is left out and images are not
 loaded, so nothing in a note or an answer can run code or fetch from the web.
 
+## Interview practice
+
+**Practice interview** on the web page takes a topic (everything, a folder or one
+note) and asks questions from the notes' `## Questions to test myself` sections.
+The program picks them, so nothing is sent until you answer. Each question gets
+one follow-up, then feedback checked against the note, with citations handled as
+above. Hold the button to talk, then fix the transcript before sending, or just
+type. Questions are read aloud only by voices installed on your computer.
+
+**Save practice as a note** proposes a note of your answers and the feedback,
+in `inbox/` if you have one. It is written only if you approve it. A saved note
+is searchable like any other, including anything you got wrong in it.
+
+Speech goes to Gemini because Chrome's on-device recognition, tried on the same
+sentences, was faster and private but heard "Memorization" for "Memoization" and
+"The jigstras algorithm" for "Dijkstra's algorithm". Silent recordings are dropped
+before sending, because Gemini made up answers for them.
+
 ## What leaves your computer
 
 `ask`, `serve`, `eval --answers` and `eval --edits` send your questions, note names,
@@ -116,6 +134,9 @@ search snippets and the sections or notes the model reads to Google. `ask`, `ser
 `eval --edits` also send the vault's `CLAUDE.md`, if it has one, as writing rules. On Gemini's free tier, Google may use
 them to improve its products and people may review them
 ([terms](https://aistudio.google.com/docs/terms)).
+Interview practice sends your note, the questions and your answers to Google, and
+your recordings if you use the talk button. Recordings aren't saved.
+
 Folders in `VAULTCHAT_EXCLUDE` are never indexed, so they can't be sent.
 
 The index is kept in your user config folder (on a

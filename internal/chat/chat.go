@@ -59,6 +59,8 @@ type Conversation struct {
 	// OnStep, if set, is told what each lookup is doing, to show progress.
 	OnStep func(string)
 
+	instructions string // the system prompt
+
 	model    Model
 	notes    Notes
 	messages []Message
@@ -71,7 +73,7 @@ type Conversation struct {
 
 // New starts a conversation.
 func New(model Model, notes Notes) *Conversation {
-	return &Conversation{model: model, notes: notes}
+	return &Conversation{model: model, notes: notes, instructions: system}
 }
 
 // cite returns the ID for a section, the same one each time it is read.
@@ -101,9 +103,9 @@ func (c *Conversation) Ask(ctx context.Context, question string) (_ Answer, err 
 	text := strings.Join(append(c.events[:len(c.events):len(c.events)], question), "\n\n")
 	c.messages = append(c.messages, Message{Text: text})
 	c.proposals = nil
-	prompt, offered := system, tools
+	prompt, offered := c.instructions, tools
 	if c.editor != nil {
-		prompt, offered = system+editRules, append(tools[:len(tools):len(tools)], editTools...)
+		prompt, offered = c.instructions+editRules, append(tools[:len(tools):len(tools)], editTools...)
 		if style := c.editor.Style(); style != "" {
 			prompt += styleRules + style
 		}

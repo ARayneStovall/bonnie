@@ -55,15 +55,18 @@ func (m *Model) Generate(ctx context.Context, req chat.Request) (chat.Reply, err
 	if err != nil {
 		return none, err
 	}
-	mode := genai.FunctionCallingConfigModeAuto
-	if req.NoTools {
-		mode = genai.FunctionCallingConfigModeNone
-	}
-	resp, err := m.client.Models.GenerateContent(ctx, m.name, contents, &genai.GenerateContentConfig{
+	config := &genai.GenerateContentConfig{
 		SystemInstruction: &genai.Content{Parts: []*genai.Part{{Text: req.System}}},
-		Tools:             toTools(req.Tools),
-		ToolConfig:        &genai.ToolConfig{FunctionCallingConfig: &genai.FunctionCallingConfig{Mode: mode}},
-	})
+	}
+	if len(req.Tools) > 0 {
+		mode := genai.FunctionCallingConfigModeAuto
+		if req.NoTools {
+			mode = genai.FunctionCallingConfigModeNone
+		}
+		config.Tools = toTools(req.Tools)
+		config.ToolConfig = &genai.ToolConfig{FunctionCallingConfig: &genai.FunctionCallingConfig{Mode: mode}}
+	}
+	resp, err := m.client.Models.GenerateContent(ctx, m.name, contents, config)
 	if err != nil {
 		return none, explain(err)
 	}

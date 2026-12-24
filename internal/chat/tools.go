@@ -12,6 +12,7 @@ import (
 type Notes interface {
 	Search(query string, limit int) ([]index.Result, error)
 	Read(ref string) ([]index.Section, error)
+	Find(ref string) (string, error)
 	Notes() ([]index.NoteInfo, error)
 }
 
@@ -29,7 +30,7 @@ func str(description string) map[string]any {
 	return map[string]any{"type": "string", "description": description}
 }
 
-// All tools only read. Nothing here can change a note.
+// These tools only read. See edits.go for the ones that propose changes.
 var tools = []Tool{
 	{
 		Name:        "search_notes",
@@ -73,6 +74,12 @@ func (c *Conversation) runTool(call Call) (string, error) {
 		return c.read(arg("note"), arg("section"))
 	case "list_notes":
 		return c.list(arg("folder"))
+	case "read_source", "propose_edit", "propose_note":
+		// Note text is passed on untrimmed, because spaces matter in it.
+		return c.runEdit(call.Name, arg, func(name string) string {
+			s, _ := call.Args[name].(string)
+			return s
+		})
 	}
 	return "", fmt.Errorf("there is no tool called %q", call.Name)
 }

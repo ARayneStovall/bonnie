@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ARayneStovall/vaultChat/internal/edit"
 	"github.com/ARayneStovall/vaultChat/internal/eval"
 	"github.com/ARayneStovall/vaultChat/internal/index"
 )
@@ -87,6 +88,37 @@ func evalAnswers(ctx context.Context, out io.Writer, ix *index.Index, suite eval
 		if err == nil {
 			err = fmt.Errorf("%d questions got no answer, so these scores are incomplete", left)
 		}
+	}
+	return err
+}
+
+func evalEdits(ctx context.Context, out io.Writer, ix *index.Index, editor edit.Editor, cases []eval.EditCase, pause time.Duration) error {
+	model, err := newModel(ctx)
+	if err != nil {
+		return err
+	}
+	right, scored := 0, 0
+	fmt.Fprintln(out, "Proposed edits (nothing is saved):")
+	err = eval.Edits(ctx, model, ix, editor, cases, pause, func(c eval.EditCase, proposals []edit.Proposal, err error) {
+		if err != nil {
+			fmt.Fprintf(out, "  error  %s\n         %v\n", c.Request, err)
+			return
+		}
+		scored++
+		problem := c.Judge(proposals)
+		if problem == "" {
+			right++
+			fmt.Fprintf(out, "  ok     %s\n", c.Request)
+			return
+		}
+		fmt.Fprintf(out, "  WRONG  %s\n         %s\n", c.Request, edit.Visible(problem))
+		for _, p := range proposals {
+			fmt.Fprintf(out, "%s\n%s", edit.Visible(p.Path), edit.Diff(p.Before, p.After))
+		}
+	})
+	fmt.Fprintf(out, "\nEdits: right %s\n", share(right, scored))
+	if scored < len(cases) && err == nil {
+		err = fmt.Errorf("%d requests got no answer, so this score is incomplete", len(cases)-scored)
 	}
 	return err
 }

@@ -37,13 +37,13 @@ func (ix *Index) Notes() ([]NoteInfo, error) {
 	return out, rows.Err()
 }
 
-// Read returns a note's sections in order. ref is the note's path or name,
-// ignoring case. It reads the index and never the disk, so a path outside the
-// vault, or in an excluded folder, is simply not found.
-func (ix *Index) Read(ref string) ([]Section, error) {
+// Find returns the path of the note that ref names, by path or name,
+// ignoring case. Only indexed notes are found, so a path outside the vault, or
+// in an excluded folder, is simply not there.
+func (ix *Index) Find(ref string) (string, error) {
 	notes, err := ix.Notes()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	var found []string
 	for _, n := range notes {
@@ -57,13 +57,22 @@ func (ix *Index) Read(ref string) ([]Section, error) {
 	}
 	switch len(found) {
 	case 0:
-		return nil, fmt.Errorf("%w: %q", ErrNoNote, ref)
+		return "", fmt.Errorf("%w: %q", ErrNoNote, ref)
 	case 1:
-	default:
-		return nil, fmt.Errorf("several notes are called %q, use a path: %s", ref, strings.Join(found, ", "))
+		return found[0], nil
+	}
+	return "", fmt.Errorf("several notes are called %q, use a path: %s", ref, strings.Join(found, ", "))
+}
+
+// Read returns a note's sections in order. ref is as for Find. It reads the
+// index and never the disk.
+func (ix *Index) Read(ref string) ([]Section, error) {
+	notePath, err := ix.Find(ref)
+	if err != nil {
+		return nil, err
 	}
 
-	rows, err := ix.db.Query(`SELECT path, name, heading, trail, body, line FROM sections WHERE path = ? ORDER BY line`, found[0])
+	rows, err := ix.db.Query(`SELECT path, name, heading, trail, body, line FROM sections WHERE path = ? ORDER BY line`, notePath)
 	if err != nil {
 		return nil, fmt.Errorf("read note: %w", err)
 	}

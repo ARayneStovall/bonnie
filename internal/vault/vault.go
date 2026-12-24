@@ -62,11 +62,10 @@ func Load(root string, exclude []string) ([]Note, error) {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(data)
 		notes = append(notes, Note{
 			Path: rel,
 			Name: strings.TrimSuffix(d.Name(), filepath.Ext(d.Name())),
-			Hash: hex.EncodeToString(sum[:]),
+			Hash: Hash(string(data)),
 			Text: string(data),
 		})
 		return nil
@@ -75,6 +74,12 @@ func Load(root string, exclude []string) ([]Note, error) {
 		return nil, fmt.Errorf("read vault: %w", err)
 	}
 	return notes, nil
+}
+
+// Hash identifies a file's contents.
+func Hash(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
 }
 
 // Excluded reports whether rel is an excluded path or inside one. Case is

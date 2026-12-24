@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/ARayneStovall/vaultChat/internal/edit"
 	"github.com/ARayneStovall/vaultChat/internal/index"
 )
 
@@ -41,6 +42,7 @@ type Answer struct {
 	NotCovered bool     // the notes don't have the answer
 	Unverified bool     // it cites nothing, or cited something it never read
 	Calls      int
+	Proposals  []edit.Proposal // changes waiting for the user to decide
 }
 
 // Conversation remembers earlier questions, so follow-ups work.
@@ -49,6 +51,10 @@ type Conversation struct {
 	notes    Notes
 	messages []Message
 	seen     []index.Section // seen[0] is S1
+
+	editor    Editor // nil when the model may only read
+	proposals []edit.Proposal
+	events    []string // for the next question
 }
 
 // New starts a conversation.
@@ -59,7 +65,8 @@ func New(model Model, notes Notes) *Conversation {
 // cite returns the ID for a section, the same one each time it is read.
 func (c *Conversation) cite(s index.Section) string {
 	for i, old := range c.seen {
-		if old.Path == s.Path && old.Line == s.Line {
+		// A note edited mid-conversation gets new IDs for what changed.
+		if old.Path == s.Path && old.Line == s.Line && old.Body == s.Body {
 			return fmt.Sprintf("S%d", i+1)
 		}
 	}
@@ -79,12 +86,21 @@ func (c *Conversation) Ask(ctx context.Context, question string) (_ Answer, err 
 			c.messages, c.seen = c.messages[:before], c.seen[:seenBefore]
 		}
 	}()
-	c.messages = append(c.messages, Message{Text: question})
+	text := strings.Join(append(c.events[:len(c.events):len(c.events)], question), "\n\n")
+	c.messages = append(c.messages, Message{Text: text})
+	c.proposals = nil
+	prompt, offered := system, tools
+	if c.editor != nil {
+		prompt, offered = system+editRules, append(tools[:len(tools):len(tools)], editTools...)
+		if style := c.editor.Style(); style != "" {
+			prompt += styleRules + style
+		}
+	}
 
 	calls, retried := 0, false
 	for {
 		reply, err := c.model.Generate(ctx, Request{
-			System: system, Messages: c.messages, Tools: tools, NoTools: calls >= MaxCalls,
+			System: prompt, Messages: c.messages, Tools: offered, NoTools: calls >= MaxCalls,
 		})
 		if err != nil {
 			return Answer{}, err
@@ -115,6 +131,8 @@ func (c *Conversation) Ask(ctx context.Context, question string) (_ Answer, err 
 		answer.Calls = calls
 		if problem == "" || retried {
 			answer.Unverified = problem != ""
+			answer.Proposals = c.proposals
+			c.events = nil
 			return answer, nil
 		}
 		// One chance to fix it. After that the answer is shown with a warning.
@@ -163,13 +181,18 @@ func (c *Conversation) check(text string, calls int) (a Answer, problem string) 
 	})
 	a.Text = strings.TrimSpace(a.Text)
 
+	// Proposing a change is checked by the user, not by citations.
+	proposed := len(c.proposals) > 0
+	if proposed {
+		problem, a.NotCovered = "", false
+	}
 	switch {
 	case problem != "":
-	case a.Text == "" && !a.NotCovered:
+	case a.Text == "" && !a.NotCovered && !proposed:
 		problem = "Your reply was empty. Answer the question."
 	case len(unknown) > 0:
 		problem = "You cited " + strings.Join(unknown, ", ") + ", which you haven't read. Give the whole answer again, citing only sections you have read."
-	case len(a.Sources) == 0 && !a.NotCovered:
+	case len(a.Sources) == 0 && !a.NotCovered && !proposed:
 		problem = "Your answer has no citations. Give it again with section IDs like [S1], reading the sections first if needed. If the notes don't cover it, start with " + notCovered + "."
 	}
 	return a, problem

@@ -1,7 +1,7 @@
 # vaultChat
 
-Search an Obsidian vault and ask it questions from the command line. Edits you
-approve before they are saved are planned next.
+Search an Obsidian vault, ask it questions and have it suggest edits, from the
+command line. Nothing is changed until you approve it.
 
 ```sh
 go build ./cmd/vaultchat
@@ -61,15 +61,47 @@ chance or the change. In both misses after the change, Gemini said the notes
 don't cover something they do. The same 20 questions were used to choose the
 search change, so expect new questions to do somewhat worse.
 
+## Edits
+
+Ask for a change in `ask` ("add a question about heapify to my Heap note"). The
+model can only propose: you see the lines that would change and type `y` or
+anything else.
+
+```sh
+./vaultchat history   # changes you approved
+./vaultchat undo      # reverse the newest one, or: undo <id>
+```
+
+Before a proposal is shown, the program checks that the text being replaced is in
+the note exactly once, the note is inside the vault and not excluded, and its
+frontmatter still reads. When you approve, it checks the note hasn't changed in
+the meantime, records the old and new text in the history, and swaps the file in
+one step. Undo refuses if you have edited the note since. The model can't delete
+or rename notes; undo removes a note only if you approved creating it.
+
+The history is kept beside the index, outside the vault, and is not safe to
+delete if you want to undo. The program never runs git.
+
+`./vaultchat eval --edits` scores the proposals for the requests in
+`eval/edits.json` without saving any.
+
+One run on a copy of my vault got 14 of 15 right: 10 of the 11 requested changes,
+and nothing proposed for all 4 requests that shouldn't change anything. The one
+miss asked for a self-test question the note already had, so it was a badly
+written case. Asking again in `ask` did produce a proposal, which added that
+question a second time, and the checks don't catch duplicates. The diff is where
+you would see it.
+
 ## What leaves your computer
 
-`ask` and `eval --answers` send your questions, note names, search snippets and
-the sections the model reads to Google. On Gemini's free tier, Google may use
+`ask`, `eval --answers` and `eval --edits` send your questions, note names,
+search snippets and the sections or notes the model reads to Google. `ask` and
+`eval --edits` also send the vault's `CLAUDE.md`, if it has one, as writing rules. On Gemini's free tier, Google may use
 them to improve its products and people may review them
 ([terms](https://aistudio.google.com/docs/terms)).
 Folders in `VAULTCHAT_EXCLUDE` are never indexed, so they can't be sent.
 
-It only reads the vault. The index is kept in your user config folder (on a
+The index is kept in your user config folder (on a
 Mac, `~/Library/Application Support/vaultchat`) and is safe to delete.
 
 Run the tests with `go test -race ./...`.

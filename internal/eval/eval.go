@@ -111,11 +111,23 @@ func (s Suite) judge(c Case, a chat.Answer) bool {
 // maxFailures in a row means something is down or the quota is used up.
 const maxFailures = 3
 
-// Answers asks every question in its own conversation, pausing between them
-// for rate limits, and passes each verdict to each as it comes in.
+// Answers asks every question in its own conversation and passes each verdict
+// to each as it comes in.
 func (s Suite) Answers(ctx context.Context, model chat.Model, notes chat.Notes, pause time.Duration, each func(Verdict)) error {
+	return paced(ctx, len(s.Questions), pause, func(i int) error {
+		c := s.Questions[i]
+		answer, err := chat.New(model, notes).Ask(ctx, c.Question)
+		if ctx.Err() == nil {
+			each(Verdict{Case: c, Answer: answer, Right: err == nil && s.judge(c, answer), Err: err})
+		}
+		return err
+	})
+}
+
+// paced calls one for each case, pausing between them for rate limits.
+func paced(ctx context.Context, n int, pause time.Duration, one func(int) error) error {
 	failures := 0
-	for i, c := range s.Questions {
+	for i := range n {
 		if i > 0 {
 			select {
 			case <-ctx.Done():
@@ -123,11 +135,10 @@ func (s Suite) Answers(ctx context.Context, model chat.Model, notes chat.Notes, 
 			case <-time.After(pause):
 			}
 		}
-		answer, err := chat.New(model, notes).Ask(ctx, c.Question)
+		err := one(i)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		each(Verdict{Case: c, Answer: answer, Right: err == nil && s.judge(c, answer), Err: err})
 		if err == nil {
 			failures = 0
 		} else if failures++; failures == maxFailures {

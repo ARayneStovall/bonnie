@@ -27,16 +27,20 @@ const usage = `Usage:
   vaultchat search [-n 10] <words>  find sections about something
   vaultchat ask [question]          answer from your notes; with no question, start a chat
                                     (sends the notes it reads to Google's Gemini)
+  vaultchat history                 list the changes you have approved
+  vaultchat undo [id]               reverse the newest change, or the one named
   vaultchat eval [--answers] [file] score search on known questions (eval/questions.json);
                                     --answers also scores answers, through Gemini
-                                    --pause 10s is the wait between those questions
+                                    --edits scores proposed changes (eval/edits.json) instead,
+                                    through Gemini, without saving any
+                                    --pause 10s is the wait between Gemini questions
 
 Options for all of them:
   --vault <folder>   the vault (or set VAULTCHAT_VAULT)
   --exclude <list>   folders or files to leave out, separated by commas
                      (or set VAULTCHAT_EXCLUDE; default "CLAUDE.md,templates")
 
-ask and eval --answers need GEMINI_API_KEY. VAULTCHAT_MODEL picks another Gemini model.
+ask, eval --answers and eval --edits need GEMINI_API_KEY. VAULTCHAT_MODEL picks another Gemini model.
 VAULTCHAT_DEMOTE lists headings to rank lower in search, separated by commas.
 Settings can also go in a file called .env in the current folder.
 `
@@ -77,7 +81,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	if cmd == "help" || cmd == "-h" || cmd == "--help" {
 		return flag.ErrHelp
 	}
-	if cmd != "index" && cmd != "search" && cmd != "ask" && cmd != "eval" {
+	if cmd != "index" && cmd != "search" && cmd != "ask" && cmd != "eval" && cmd != "history" && cmd != "undo" {
 		return fmt.Errorf("unknown command %q (try: vaultchat help)", cmd)
 	}
 
@@ -85,7 +89,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	fs.SetOutput(io.Discard) // errors are returned, and printed once by main
 	root := fs.String("vault", os.Getenv("VAULTCHAT_VAULT"), "")
 	exclude := fs.String("exclude", envOr("VAULTCHAT_EXCLUDE", "CLAUDE.md,templates"), "")
-	var gaps, answers *bool
+	var gaps, answers, edits *bool
 	var limit *int
 	var pause *time.Duration
 	switch cmd {
@@ -95,6 +99,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		limit = fs.Int("n", 10, "")
 	case "eval":
 		answers = fs.Bool("answers", false, "")
+		edits = fs.Bool("edits", false, "")
 		pause = fs.Duration("pause", 10*time.Second, "")
 	}
 	if err := fs.Parse(args); err != nil {
@@ -114,7 +119,21 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	}
 
 	// Every command updates the index first, so results are never stale.
-	ix, changes, err := openAndSync(*root, strings.Split(*exclude, ","))
+	excluded := strings.Split(*exclude, ",")
+	editor, err := newEditor(*root, excluded)
+	if err != nil {
+		return err
+	}
+	switch cmd {
+	case "history":
+		return history(out, editor)
+	case "undo":
+		if fs.NArg() > 1 {
+			return errors.New("undo takes at most one id")
+		}
+		return undo(out, editor, fs.Arg(0))
+	}
+	ix, changes, err := openAndSync(*root, excluded)
 	if err != nil {
 		return err
 	}
@@ -130,11 +149,33 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 			return err
 		}
 		talk := chat.New(model, ix)
-		if fs.NArg() > 0 {
-			return ask(ctx, out, talk, strings.Join(fs.Args(), " "))
+		talk.AllowEdits(editor)
+		if in == nil {
+			in = strings.NewReader("")
 		}
-		return askLoop(ctx, in, out, talk)
+		// One reader for questions and for yes or no, so neither loses input.
+		lines := bufio.NewScanner(in)
+		lines.Buffer(nil, 1<<20)
+		s := &session{talk: talk, editor: editor, ix: ix, lines: lines, out: out}
+		if fs.NArg() > 0 {
+			return s.ask(ctx, strings.Join(fs.Args(), " "))
+		}
+		return s.loop(ctx)
 	case "eval":
+		if *edits && *answers {
+			return errors.New("run --answers and --edits separately")
+		}
+		if *edits {
+			file := filepath.Join("eval", "edits.json")
+			if fs.NArg() > 0 {
+				file = fs.Arg(0)
+			}
+			cases, err := eval.LoadEdits(file, ix)
+			if err != nil {
+				return err
+			}
+			return evalEdits(ctx, out, ix, editor, cases, *pause)
+		}
 		file := filepath.Join("eval", "questions.json")
 		if fs.NArg() > 0 {
 			file = fs.Arg(0)
@@ -238,54 +279,4 @@ func envOr(name, fallback string) string {
 		return v
 	}
 	return fallback
-}
-
-func ask(ctx context.Context, out io.Writer, talk *chat.Conversation, question string) error {
-	answer, err := talk.Ask(ctx, question)
-	if err != nil {
-		return err
-	}
-	if answer.NotCovered {
-		fmt.Fprintln(out, "Your notes don't seem to cover this.")
-	}
-	if answer.Text != "" {
-		fmt.Fprintln(out, answer.Text)
-	}
-	if answer.Unverified {
-		fmt.Fprintln(out, "\nWarning: this answer isn't properly backed by your notes. Check it before relying on it.")
-	}
-	if len(answer.Sources) > 0 {
-		fmt.Fprintln(out, "\nSources:")
-	}
-	for i, s := range answer.Sources {
-		title := s.Name
-		if s.Heading != "" && s.Heading != s.Name {
-			title += " > " + s.Heading
-		}
-		fmt.Fprintf(out, "  [%d] %s (%s:%d)\n", i+1, title, s.Path, s.Line)
-	}
-	return nil
-}
-
-// askLoop is a chat. A failed question is reported and the chat carries on.
-func askLoop(ctx context.Context, in io.Reader, out io.Writer, talk *chat.Conversation) error {
-	fmt.Fprintln(out, "Ask about your notes. Press Ctrl-D to stop.")
-	lines := bufio.NewScanner(in)
-	lines.Buffer(nil, 1<<20)
-	for {
-		fmt.Fprint(out, "\n> ")
-		if !lines.Scan() {
-			fmt.Fprintln(out)
-			return lines.Err()
-		}
-		if strings.TrimSpace(lines.Text()) == "" {
-			continue
-		}
-		if err := ask(ctx, out, talk, lines.Text()); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			fmt.Fprintln(out, "That didn't work:", err)
-		}
-	}
 }

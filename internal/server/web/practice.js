@@ -20,14 +20,8 @@ function note(text, cls) {
   return p;
 }
 
-$("mode-button").onclick = async () => {
-  const practising = $("practice").hidden;
-  $("practice").hidden = !practising;
-  $("chat").hidden = practising;
-  $("mode-button").textContent = practising ? "Back to chat" : "Practice interview";
-  speechSynthesis.cancel();
-  if (practising) await listTopics();
-};
+$("practice-tab").addEventListener("click", listTopics);
+for (const id of ["chat-tab", "changes-tab"]) $(id).addEventListener("click", () => speechSynthesis.cancel());
 
 async function listTopics() {
   const chosen = $("topic").value;
@@ -66,7 +60,7 @@ function say(text) {
 speechSynthesis.getVoices(); // the first call starts loading them
 
 function asked(label, html) {
-  const box = el("section", "", "proposal");
+  const box = el("section", "", "asked");
   const text = el("div");
   text.innerHTML = html;
   box.append(el("h3", label), text);

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ARayneStovall/vaultChat/internal/chat"
+	"github.com/ARayneStovall/bonnie/internal/chat"
 )
 
 // serve starts a stand-in for Google's server that plays back responses.

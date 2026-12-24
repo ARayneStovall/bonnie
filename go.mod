@@ -1,4 +1,4 @@
-module github.com/ARayneStovall/vaultChat
+module github.com/ARayneStovall/bonnie
 
 go 1.27.5
 

@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ARayneStovall/vaultChat/internal/edit"
-	"github.com/ARayneStovall/vaultChat/internal/index"
-	"github.com/ARayneStovall/vaultChat/internal/server"
+	"github.com/ARayneStovall/bonnie/internal/edit"
+	"github.com/ARayneStovall/bonnie/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/server"
 )
 
 // serve runs the web page until interrupted. Only the port can be chosen, so

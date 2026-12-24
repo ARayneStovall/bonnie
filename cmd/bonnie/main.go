@@ -1,4 +1,4 @@
-// Command vaultchat searches an Obsidian vault and answers questions about it.
+// Command bonnie searches an Obsidian vault and answers questions about it.
 package main
 
 import (
@@ -9,41 +9,42 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/ARayneStovall/vaultChat/internal/chat"
-	"github.com/ARayneStovall/vaultChat/internal/eval"
-	"github.com/ARayneStovall/vaultChat/internal/gemini"
-	"github.com/ARayneStovall/vaultChat/internal/index"
-	"github.com/ARayneStovall/vaultChat/internal/vault"
+	"github.com/ARayneStovall/bonnie/internal/chat"
+	"github.com/ARayneStovall/bonnie/internal/eval"
+	"github.com/ARayneStovall/bonnie/internal/gemini"
+	"github.com/ARayneStovall/bonnie/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/vault"
 )
 
 const usage = `Usage:
-  vaultchat index [--gaps]          update the index; --gaps lists links to missing notes
-  vaultchat search [-n 10] <words>  find sections about something
-  vaultchat ask [question]          answer from your notes; with no question, start a chat
+  bonnie index [--gaps]          update the index; --gaps lists links to missing notes
+  bonnie search [-n 10] <words>  find sections about something
+  bonnie ask [question]          answer from your notes; with no question, start a chat
                                     (sends the notes it reads to Google's Gemini)
-  vaultchat serve [--port 8477]     open your notes and the chat in a web page,
+  bonnie serve [--port 8477]     open your notes and the chat in a web page,
                                     on this computer only (uses Gemini too)
-  vaultchat history                 list the changes you have approved
-  vaultchat undo [id]               reverse the newest change, or the one named
-  vaultchat eval [--answers] [file] score search on known questions (eval/questions.json);
+  bonnie history                 list the changes you have approved
+  bonnie undo [id]               reverse the newest change, or the one named
+  bonnie eval [--answers] [file] score search on known questions (eval/questions.json);
                                     --answers also scores answers, through Gemini
                                     --edits scores proposed changes (eval/edits.json) instead,
                                     through Gemini, without saving any
                                     --pause 10s is the wait between Gemini questions
 
 Options for all of them:
-  --vault <folder>   the vault (or set VAULTCHAT_VAULT)
+  --vault <folder>   the vault (or set BONNIE_VAULT)
   --exclude <list>   folders or files to leave out, separated by commas
-                     (or set VAULTCHAT_EXCLUDE; default "CLAUDE.md,templates")
+                     (or set BONNIE_EXCLUDE; default "CLAUDE.md,templates")
 
-ask, serve, eval --answers and eval --edits need GEMINI_API_KEY. VAULTCHAT_MODEL picks another Gemini model.
-VAULTCHAT_DEMOTE lists headings to rank lower in search, separated by commas.
+ask, serve, eval --answers and eval --edits need GEMINI_API_KEY. BONNIE_MODEL picks another Gemini model.
+BONNIE_DEMOTE lists headings to rank lower in search, separated by commas.
 Settings can also go in a file called .env in the current folder.
 `
 
@@ -65,14 +66,14 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	default:
-		fmt.Fprintln(os.Stderr, "vaultchat:", err)
+		fmt.Fprintln(os.Stderr, "bonnie:", err)
 		os.Exit(1)
 	}
 }
 
 // newModel is replaced in tests, so they never call Gemini.
 var newModel = func(ctx context.Context) (chat.Model, error) {
-	return gemini.New(ctx, os.Getenv("GEMINI_API_KEY"), envOr("VAULTCHAT_MODEL", gemini.DefaultModel), "")
+	return gemini.New(ctx, os.Getenv("GEMINI_API_KEY"), envOr("BONNIE_MODEL", gemini.DefaultModel), "")
 }
 
 func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
@@ -84,13 +85,13 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return flag.ErrHelp
 	}
 	if cmd != "index" && cmd != "search" && cmd != "ask" && cmd != "eval" && cmd != "history" && cmd != "undo" && cmd != "serve" {
-		return fmt.Errorf("unknown command %q (try: vaultchat help)", cmd)
+		return fmt.Errorf("unknown command %q (try: bonnie help)", cmd)
 	}
 
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // errors are returned, and printed once by main
-	root := fs.String("vault", os.Getenv("VAULTCHAT_VAULT"), "")
-	exclude := fs.String("exclude", envOr("VAULTCHAT_EXCLUDE", "CLAUDE.md,templates"), "")
+	root := fs.String("vault", os.Getenv("BONNIE_VAULT"), "")
+	exclude := fs.String("exclude", envOr("BONNIE_EXCLUDE", "CLAUDE.md,templates"), "")
 	var gaps, answers, edits *bool
 	var limit, port *int
 	var pause *time.Duration
@@ -110,7 +111,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return err
 	}
 	if *root == "" {
-		return errors.New("which vault? Pass --vault <folder> or set VAULTCHAT_VAULT")
+		return errors.New("which vault? Pass --vault <folder> or set BONNIE_VAULT")
 	}
 	if cmd == "index" && fs.NArg() > 0 {
 		return fmt.Errorf("index doesn't take %q", fs.Arg(0))
@@ -142,7 +143,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return err
 	}
 	defer ix.Close()
-	for _, h := range strings.Split(envOr("VAULTCHAT_DEMOTE", "Questions to test myself,Related,How I checked it"), ",") {
+	for _, h := range strings.Split(envOr("BONNIE_DEMOTE", "Questions to test myself,Related,How I checked it"), ",") {
 		ix.Demote = append(ix.Demote, strings.TrimSpace(h))
 	}
 
@@ -232,15 +233,21 @@ func openAndSync(root string, exclude []string) (*index.Index, index.Changes, er
 }
 
 // indexFile gives each vault its own index, kept outside the vault. On a Mac
-// that is in ~/Library/Application Support/vaultchat.
+// that is in ~/Library/Application Support/bonnie.
 func indexFile(root string) (string, error) {
-	dir := os.Getenv("VAULTCHAT_DATA")
+	dir := os.Getenv("BONNIE_DATA")
 	if dir == "" {
 		base, err := os.UserConfigDir()
 		if err != nil {
 			return "", err
 		}
-		dir = filepath.Join(base, "vaultchat")
+		dir = filepath.Join(base, "bonnie")
+		// The app was called vaultchat. Keep its index and undo history.
+		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+			if err := os.Rename(filepath.Join(base, "vaultchat"), dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return "", fmt.Errorf("move the old vaultchat data: %w", err)
+			}
+		}
 	}
 	abs, err := filepath.Abs(root)
 	if err != nil {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ARayneStovall/vaultChat/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/index"
 )
 
 func TestItems(t *testing.T) {

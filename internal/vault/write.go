@@ -67,7 +67,7 @@ func ReadNote(root, rel string, exclude []string) (string, error) {
 
 // temp writes text to a new hidden file beside rel and returns its name.
 func temp(r *os.Root, rel, text string, mode fs.FileMode) (string, error) {
-	name := path.Join(path.Dir(rel), ".vaultchat-"+rand.Text()+".tmp")
+	name := path.Join(path.Dir(rel), ".bonnie-"+rand.Text()+".tmp")
 	f, err := r.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return "", err

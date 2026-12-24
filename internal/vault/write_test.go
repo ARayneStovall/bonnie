@@ -75,7 +75,7 @@ func TestWrite(t *testing.T) {
 		}
 		os.Chmod(root, 0o700)
 	}
-	if left, _ := filepath.Glob(filepath.Join(root, ".vaultchat-*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(root, ".bonnie-*")); len(left) != 0 {
 		t.Errorf("left behind: %v", left)
 	}
 }

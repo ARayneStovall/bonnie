@@ -10,7 +10,7 @@ import (
 
 	"google.golang.org/genai"
 
-	"github.com/ARayneStovall/vaultChat/internal/chat"
+	"github.com/ARayneStovall/bonnie/internal/chat"
 )
 
 // DefaultModel is used unless another is chosen.

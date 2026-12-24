@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ARayneStovall/vaultChat/internal/edit"
+	"github.com/ARayneStovall/bonnie/internal/edit"
 )
 
 // Editor checks changes the model asks for. It only proposes: nothing here

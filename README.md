@@ -1,4 +1,4 @@
-# vaultChat
+# Bonnie
 
 Ask questions about your [Obsidian](https://obsidian.md) notes, have changes
 suggested to them, and practise interview questions from them out loud. Written
@@ -16,17 +16,17 @@ model, a free [Gemini API key](https://aistudio.google.com/apikey). The sample
 notes in `examples/notes` are made up for this, so nothing of yours is sent.
 
 ```sh
-go build ./cmd/vaultchat
+go build ./cmd/bonnie
 
 # No key needed, nothing leaves your computer
-./vaultchat search --vault examples/notes heap
-./vaultchat index --vault examples/notes --gaps
-./vaultchat eval --vault examples/notes examples/questions.json
+./bonnie search --vault examples/notes heap
+./bonnie index --vault examples/notes --gaps
+./bonnie eval --vault examples/notes examples/questions.json
 
 # Needs a key
 export GEMINI_API_KEY=your-key
 cp -R examples/notes /tmp/sample-notes      # so approved changes don't edit the repo
-./vaultchat serve --vault /tmp/sample-notes # open the address it prints
+./bonnie serve --vault /tmp/sample-notes # open the address it prints
 ```
 
 In the page, try:
@@ -36,7 +36,7 @@ In the page, try:
    read the change, approve it, then undo it under **Changes**.
 3. Open the **Practice** tab, pick a note and answer a question.
 
-To use your own vault, pass its folder to `--vault`, or set `VAULTCHAT_VAULT`.
+To use your own vault, pass its folder to `--vault`, or set `BONNIE_VAULT`.
 Settings can also go in `.env`; see `.env.example`. **Try a copy first**, and
 read [what leaves your computer](#what-leaves-your-computer).
 
@@ -73,16 +73,16 @@ I didn't add embeddings.
 ## Commands
 
 ```sh
-./vaultchat index --gaps                       # update the index, list missing notes
-./vaultchat search hash collisions
-./vaultchat ask "when is a hash table slow?"   # or just: ask, for a chat
-./vaultchat serve                              # the web page
-./vaultchat help                               # everything else
+./bonnie index --gaps                       # update the index, list missing notes
+./bonnie search hash collisions
+./bonnie ask "when is a hash table slow?"   # or just: ask, for a chat
+./bonnie serve                              # the web page
+./bonnie help                               # everything else
 ```
 
 Search ranks some headings lower, because they repeat a note's words without
 answering anything: "Questions to test myself", "Related" and "How I checked it".
-Set `VAULTCHAT_DEMOTE` to use your own list.
+Set `BONNIE_DEMOTE` to use your own list.
 
 ## How answers are checked
 
@@ -99,8 +99,8 @@ model can only propose: you see the lines that would change and type `y` or
 anything else.
 
 ```sh
-./vaultchat history   # changes you approved
-./vaultchat undo      # reverse the newest one, or: undo <id>
+./bonnie history   # changes you approved
+./bonnie undo      # reverse the newest one, or: undo <id>
 ```
 
 Before a proposal is shown, the program checks that the text being replaced is in
@@ -116,7 +116,7 @@ delete if you want to undo. The program never runs git.
 ## The web page
 
 ```sh
-./vaultchat serve --vault <folder>   # prints the address to open
+./bonnie serve --vault <folder>   # prints the address to open
 ```
 
 A list of notes, a reader with working `[[links]]`, and the chat. Lookups show
@@ -156,22 +156,22 @@ them to improve its products and people may review them
 Interview practice sends your note, the questions and your answers to Google, and
 your recordings if you use the talk button. Recordings aren't saved.
 
-Folders in `VAULTCHAT_EXCLUDE` are never indexed, so they can't be sent.
+Folders in `BONNIE_EXCLUDE` are never indexed, so they can't be sent.
 
 The index is kept in your user config folder (on a
-Mac, `~/Library/Application Support/vaultchat`) and is safe to delete.
+Mac, `~/Library/Application Support/bonnie`) and is safe to delete.
 
 ## Measured results
 
 ### Search and answers
 
-`vaultchat eval` takes a file of questions with the notes that can answer them,
+`bonnie eval` takes a file of questions with the notes that can answer them,
 and some the vault doesn't cover. Write one for your vault, using
 `examples/questions.json` as a pattern.
 
 ```sh
-./vaultchat eval --vault <folder> questions.json             # search only, stays on your computer
-./vaultchat eval --vault <folder> --answers questions.json   # also asks Gemini every question
+./bonnie eval --vault <folder> questions.json             # search only, stays on your computer
+./bonnie eval --vault <folder> --answers questions.json   # also asks Gemini every question
 ```
 
 Search is scored by where the first section from a right note appears. An answer
@@ -203,7 +203,7 @@ search change, so expect new questions to do somewhat worse.
 
 ### Edits
 
-`vaultchat eval --edits` takes a file of requested changes and scores the
+`bonnie eval --edits` takes a file of requested changes and scores the
 proposals without saving any.
 
 One run on a copy of my vault got 14 of 15 right: 10 of the 11 requested changes,

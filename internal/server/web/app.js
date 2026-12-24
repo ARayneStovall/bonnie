@@ -1,6 +1,6 @@
 "use strict";
 
-// The token arrives after # in the address vaultchat printed. Keep it for this
+// The token arrives after # in the address bonnie printed. Keep it for this
 // tab and take it out of the address bar.
 if (location.hash.length > 1) {
   sessionStorage.setItem("token", location.hash.slice(1));
@@ -257,7 +257,7 @@ async function poll() {
       for (const p of state.pending) if (!shown.has(p.id)) log.append(proposalCard(p));
     }
   } catch (error) {
-    reader.replaceChildren(el("p", "Can't reach vaultchat: " + error.message, "warning"));
+    reader.replaceChildren(el("p", "Can't reach bonnie: " + error.message, "warning"));
     version = 0;
   }
   setTimeout(poll, 2000);

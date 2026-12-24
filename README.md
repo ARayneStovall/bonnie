@@ -138,6 +138,9 @@ The program picks them, so nothing is sent until you answer. Each question gets
 one follow-up, then feedback checked against the note, with citations handled as
 above. Hold the button to talk, then fix the transcript before sending, or just
 type. Questions are read aloud only by voices installed on your computer.
+For a less robotic voice on a Mac, download an English Premium or Enhanced one
+(System Settings → Accessibility → Spoken Content → System voice → Manage
+Voices) and restart Chrome. The page picks it over the default.
 
 **Save practice as a note** proposes a note of your answers and the feedback,
 in `inbox/` if you have one. It is written only if you approve it. A saved note

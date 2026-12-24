@@ -71,9 +71,10 @@ async function openNote(path, line, heading) {
     current = note.path;
     const body = el("article");
     body.innerHTML = note.html;
-    const tags = el("p", "", "tags");
-    for (const tag of note.tags) tags.append(el("span", "#" + tag));
-    reader.replaceChildren(el("p", note.path, "quiet"), tags, body);
+    const crumb = el("p", "", "crumb");
+    crumb.append(el("span", note.path.replace(/\.md$/, "").split("/").join(" / ")));
+    for (const tag of note.tags) crumb.append(el("span", "#" + tag, "tag"));
+    reader.replaceChildren(crumb, body);
     reader.scrollTop = keep;
     let target = null;
     const headings = [...body.querySelectorAll("h1,h2,h3,h4,h5,h6")];
@@ -117,7 +118,7 @@ function proposalCard(p) {
       buttons.querySelectorAll("button").forEach((b) => (b.disabled = true));
       try {
         const done = await get("decide", { id: p.id, approve });
-        result.textContent = done.saved ? "Saved. Undo it under Changes." : "Rejected. Nothing was changed.";
+        result.textContent = done.saved ? "Saved. Undo it in the Changes tab." : "Rejected. Nothing was changed.";
         buttons.remove();
         if (done.saved) await openNote(p.path);
       } catch (error) {
@@ -196,12 +197,25 @@ async function ask(question) {
   }
 }
 
+// showPanel switches the right side between chat, practice and changes.
+function showPanel(name) {
+  for (const panel of ["chat", "practice", "changes"]) {
+    $(panel).hidden = panel !== name;
+    $(panel + "-tab").setAttribute("aria-pressed", panel === name);
+  }
+}
+
 async function showHistory() {
-  const changes = await get("history");
-  current = null;
-  listNotes();
-  reader.replaceChildren(el("h1", "Changes you approved"));
-  if (!changes.length) reader.append(el("p", "None yet.", "quiet"));
+  const list = $("changes");
+  let changes;
+  try {
+    changes = await get("history");
+  } catch (error) {
+    list.replaceChildren(el("p", error.message, "warning"));
+    return;
+  }
+  list.replaceChildren();
+  if (!changes.length) list.append(el("p", "Changes you approve show up here, and you can undo them.", "quiet"));
   for (const change of changes) {
     const row = el("section", "", "change");
     row.append(el("h3", change.path), el("p", change.reason, "quiet"));
@@ -224,7 +238,7 @@ async function showHistory() {
       };
       row.append(button);
     }
-    reader.append(row);
+    list.append(row);
   }
 }
 
@@ -269,7 +283,12 @@ $("question").addEventListener("keydown", (event) => {
   }
 });
 $("filter").addEventListener("input", listNotes);
-$("history-button").addEventListener("click", showHistory);
+$("chat-tab").addEventListener("click", () => showPanel("chat"));
+$("practice-tab").addEventListener("click", () => showPanel("practice"));
+$("changes-tab").addEventListener("click", () => {
+  showPanel("changes");
+  showHistory();
+});
 reader.addEventListener("click", (event) => {
   const link = event.target.closest("a");
   if (!link) return;

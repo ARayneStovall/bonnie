@@ -9,25 +9,29 @@
 </head>
 <body>
 <nav>
+  <p class="brand">vaultChat</p>
   <input id="filter" type="search" placeholder="Filter notes" aria-label="Filter notes">
-  <button id="history-button" type="button">Changes</button>
-  <button id="mode-button" type="button">Practice interview</button>
   <ul id="notes"></ul>
 </nav>
 <main id="reader"><p class="quiet">Pick a note, or ask a question.</p></main>
 <aside>
+  <div class="tabs" role="group" aria-label="Panel">
+    <button id="chat-tab" type="button" aria-pressed="true">Chat</button>
+    <button id="practice-tab" type="button" aria-pressed="false">Practice</button>
+    <button id="changes-tab" type="button" aria-pressed="false">Changes</button>
+  </div>
   <div id="chat">
     <div id="log" aria-live="polite"></div>
     <form id="ask">
-      <textarea id="question" rows="3" placeholder="Ask about your notes, or ask for a change" aria-label="Question"></textarea>
-      <button id="send">Send</button>
+      <textarea id="question" rows="2" placeholder="Ask about your notes, or ask for a change" aria-label="Question"></textarea>
+      <button id="send" aria-label="Send">↑</button>
     </form>
   </div>
   <div id="practice" hidden>
     <div id="setup">
       <label>Topic <select id="topic"></select></label>
       <label><input id="speak" type="checkbox" checked> Read questions aloud</label>
-      <button id="next" type="button">Ask me a question</button>
+      <button id="next" type="button" class="primary">Ask me a question</button>
       <button id="save" type="button" hidden>Save practice as a note</button>
     </div>
     <div id="drill" aria-live="polite">
@@ -37,11 +41,12 @@
       <textarea id="answer" rows="6" placeholder="Type, or hold the button and talk. Fix anything misheard before sending." aria-label="Your answer"></textarea>
       <div class="buttons">
         <button id="talk" type="button">Hold to talk</button>
-        <button id="submit">Send answer</button>
+        <button id="submit" class="primary">Send answer</button>
       </div>
       <p id="heard" class="quiet" aria-live="polite"></p>
     </form>
   </div>
+  <div id="changes" hidden></div>
 </aside>
 <script src="app.js"></script>
 <script src="practice.js"></script>

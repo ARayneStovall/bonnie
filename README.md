@@ -34,7 +34,7 @@ In the page, try:
 1. Ask *why does a hash table slow down as it fills up?* and click the citation.
 2. Ask *add a self-test question to my Heap note about what push and pop cost*,
    read the change, approve it, then undo it under **Changes**.
-3. Click **Practice interview**, pick a note and answer a question.
+3. Open the **Practice** tab, pick a note and answer a question.
 
 To use your own vault, pass its folder to `--vault`, or set `VAULTCHAT_VAULT`.
 Settings can also go in `.env`; see `.env.example`. **Try a copy first**, and
@@ -132,7 +132,7 @@ loaded, so nothing in a note or an answer can run code or fetch from the web.
 
 ## Interview practice
 
-**Practice interview** on the web page takes a topic (everything, a folder or one
+The **Practice** tab on the web page takes a topic (everything, a folder or one
 note) and asks questions from the notes' `## Questions to test myself` sections.
 The program picks them, so nothing is sent until you answer. Each question gets
 one follow-up, then feedback checked against the note, with citations handled as

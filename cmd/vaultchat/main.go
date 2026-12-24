@@ -27,6 +27,8 @@ const usage = `Usage:
   vaultchat search [-n 10] <words>  find sections about something
   vaultchat ask [question]          answer from your notes; with no question, start a chat
                                     (sends the notes it reads to Google's Gemini)
+  vaultchat serve [--port 8477]     open your notes and the chat in a web page,
+                                    on this computer only (uses Gemini too)
   vaultchat history                 list the changes you have approved
   vaultchat undo [id]               reverse the newest change, or the one named
   vaultchat eval [--answers] [file] score search on known questions (eval/questions.json);
@@ -40,7 +42,7 @@ Options for all of them:
   --exclude <list>   folders or files to leave out, separated by commas
                      (or set VAULTCHAT_EXCLUDE; default "CLAUDE.md,templates")
 
-ask, eval --answers and eval --edits need GEMINI_API_KEY. VAULTCHAT_MODEL picks another Gemini model.
+ask, serve, eval --answers and eval --edits need GEMINI_API_KEY. VAULTCHAT_MODEL picks another Gemini model.
 VAULTCHAT_DEMOTE lists headings to rank lower in search, separated by commas.
 Settings can also go in a file called .env in the current folder.
 `
@@ -81,7 +83,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	if cmd == "help" || cmd == "-h" || cmd == "--help" {
 		return flag.ErrHelp
 	}
-	if cmd != "index" && cmd != "search" && cmd != "ask" && cmd != "eval" && cmd != "history" && cmd != "undo" {
+	if cmd != "index" && cmd != "search" && cmd != "ask" && cmd != "eval" && cmd != "history" && cmd != "undo" && cmd != "serve" {
 		return fmt.Errorf("unknown command %q (try: vaultchat help)", cmd)
 	}
 
@@ -90,13 +92,15 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	root := fs.String("vault", os.Getenv("VAULTCHAT_VAULT"), "")
 	exclude := fs.String("exclude", envOr("VAULTCHAT_EXCLUDE", "CLAUDE.md,templates"), "")
 	var gaps, answers, edits *bool
-	var limit *int
+	var limit, port *int
 	var pause *time.Duration
 	switch cmd {
 	case "index":
 		gaps = fs.Bool("gaps", false, "")
 	case "search":
 		limit = fs.Int("n", 10, "")
+	case "serve":
+		port = fs.Int("port", 8477, "")
 	case "eval":
 		answers = fs.Bool("answers", false, "")
 		edits = fs.Bool("edits", false, "")
@@ -143,6 +147,11 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	}
 
 	switch cmd {
+	case "serve":
+		if fs.NArg() > 0 {
+			return fmt.Errorf("serve doesn't take %q", fs.Arg(0))
+		}
+		return serve(ctx, out, ix, editor, *port)
 	case "ask":
 		model, err := newModel(ctx)
 		if err != nil {

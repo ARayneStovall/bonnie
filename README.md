@@ -89,13 +89,30 @@ One run on a copy of my vault got 14 of 15 right: 10 of the 11 requested changes
 and nothing proposed for all 4 requests that shouldn't change anything. The one
 miss asked for a self-test question the note already had, so it was a badly
 written case. Asking again in `ask` did produce a proposal, which added that
-question a second time, and the checks don't catch duplicates. The diff is where
-you would see it.
+question a second time. The program now warns above the diff when a change would
+put a line in the note twice.
+
+## The web page
+
+```sh
+./vaultchat serve --vault <folder>   # prints the address to open
+```
+
+A list of notes, a reader with working `[[links]]`, and the chat. Lookups show
+as they happen, and the answer appears once its citations have been checked.
+Citations open the section they came from. Each proposed change has its diff,
+with Approve and Reject, and Changes lists what you approved, with Undo. Saves
+made in Obsidian show up within a few seconds.
+
+Because the page can write to your notes, it listens only on `127.0.0.1`,
+refuses requests from other sites, and needs the secret in the printed address,
+which changes on every run. Raw HTML in notes is left out and images are not
+loaded, so nothing in a note or an answer can run code or fetch from the web.
 
 ## What leaves your computer
 
-`ask`, `eval --answers` and `eval --edits` send your questions, note names,
-search snippets and the sections or notes the model reads to Google. `ask` and
+`ask`, `serve`, `eval --answers` and `eval --edits` send your questions, note names,
+search snippets and the sections or notes the model reads to Google. `ask`, `serve` and
 `eval --edits` also send the vault's `CLAUDE.md`, if it has one, as writing rules. On Gemini's free tier, Google may use
 them to improve its products and people may review them
 ([terms](https://aistudio.google.com/docs/terms)).

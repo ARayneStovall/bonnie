@@ -62,6 +62,27 @@ func (c *Conversation) run(call Call) Result {
 	return Result{Call: call, Output: out}
 }
 
+// describe says what a tool call does, for the person waiting.
+func describe(call Call) string {
+	arg := func(name string) string {
+		s, _ := call.Args[name].(string)
+		return strings.TrimSpace(s)
+	}
+	switch call.Name {
+	case "search_notes":
+		return "Searching for " + arg("query")
+	case "read_note", "read_source":
+		return "Reading " + arg("note")
+	case "list_notes":
+		return "Listing notes"
+	case "propose_edit":
+		return "Preparing a change to " + arg("note")
+	case "propose_note":
+		return "Preparing a new note, " + arg("path")
+	}
+	return "Working"
+}
+
 func (c *Conversation) runTool(call Call) (string, error) {
 	arg := func(name string) string {
 		s, _ := call.Args[name].(string)

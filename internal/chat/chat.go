@@ -11,6 +11,14 @@ import (
 	"github.com/ARayneStovall/vaultChat/internal/index"
 )
 
+// cannotDo is how the model says a change is one it has no tool for, and
+// cannotDoText is what the user is shown. The text is fixed, so this can't be
+// used to slip in claims without citations.
+const (
+	cannotDo     = "CANNOT_DO"
+	cannotDoText = "I can't do that. I can only suggest edits to a note or a new note: I can't delete, rename or move notes."
+)
+
 // MaxCalls is how many tool calls one question may use.
 const MaxCalls = 10
 
@@ -42,11 +50,15 @@ type Answer struct {
 	NotCovered bool     // the notes don't have the answer
 	Unverified bool     // it cites nothing, or cited something it never read
 	Calls      int
+	Declined   bool            // the user asked for a change there is no tool for
 	Proposals  []edit.Proposal // changes waiting for the user to decide
 }
 
 // Conversation remembers earlier questions, so follow-ups work.
 type Conversation struct {
+	// OnStep, if set, is told what each lookup is doing, to show progress.
+	OnStep func(string)
+
 	model    Model
 	notes    Notes
 	messages []Message
@@ -118,6 +130,9 @@ func (c *Conversation) Ask(ctx context.Context, question string) (_ Answer, err 
 					continue
 				}
 				calls++
+				if c.OnStep != nil {
+					c.OnStep(describe(call))
+				}
 				results[i] = c.run(call)
 			}
 			if calls >= MaxCalls {
@@ -128,6 +143,9 @@ func (c *Conversation) Ask(ctx context.Context, question string) (_ Answer, err 
 		}
 
 		answer, problem := c.check(reply.Text, calls)
+		if c.editor != nil && strings.HasPrefix(strings.TrimSpace(reply.Text), cannotDo) {
+			answer, problem = Answer{Text: cannotDoText, Declined: true}, ""
+		}
 		answer.Calls = calls
 		if problem == "" || retried {
 			answer.Unverified = problem != ""

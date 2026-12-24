@@ -62,6 +62,9 @@ func (s *session) decide(ctx context.Context, p edit.Proposal, n, of int) error 
 		kind = " (new note)"
 	}
 	fmt.Fprintf(s.out, "\nProposed change %d of %d: %s%s\n", n, of, edit.Visible(p.Path), kind)
+	for _, line := range edit.Duplicates(p.Before, p.After) {
+		fmt.Fprintf(s.out, "Warning: the note would have this line twice: %s\n", line)
+	}
 	fmt.Fprintf(s.out, "Why: %s\n\n%s\nApply it? [y/N] ", edit.Visible(strings.Join(p.Reasons, "; ")), edit.Diff(p.Before, p.After))
 	answered := s.lines.Scan()
 	if ctx.Err() != nil {

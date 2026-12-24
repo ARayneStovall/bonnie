@@ -2,6 +2,7 @@ package edit
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -39,6 +40,35 @@ func Changed(before, after string) (removed, added []string) {
 		}
 	}
 	return removed, added
+}
+
+// listMarker is a bullet or a number at the start of a line.
+var listMarker = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+`)
+
+// minRepeat keeps short lines, which repeat by nature, from being reported.
+const minRepeat = 20
+
+// Duplicates returns the added lines that the changed note now has more than
+// once, ignoring list numbering, spacing and case. It is a warning for the
+// user, not a reason to refuse: some notes repeat a line on purpose.
+func Duplicates(before, after string) []string {
+	key := func(s string) string {
+		s = listMarker.ReplaceAllString(s, "")
+		return strings.ToLower(strings.Join(strings.Fields(s), " "))
+	}
+	count := map[string]int{}
+	for _, l := range split(after) {
+		count[key(l)]++
+	}
+	_, added := Changed(before, after)
+	var out []string
+	for _, l := range added {
+		if k := key(l); len(k) >= minRepeat && count[k] > 1 {
+			out = append(out, Visible(strings.TrimSpace(l)))
+			count[k] = 0 // report it once
+		}
+	}
+	return out
 }
 
 // Diff shows the lines that differ, with a few around them.

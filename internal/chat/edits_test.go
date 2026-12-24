@@ -118,3 +118,17 @@ func TestProposalsRefused(t *testing.T) {
 		t.Errorf("edits without an editor: %v %v", a.Proposals, err)
 	}
 }
+
+func TestCannotDo(t *testing.T) {
+	ix, e := editable(t)
+	f := &fake{replies: []any{say("CANNOT_DO\nAlso the moon is cheese.")}}
+	c := New(f, ix)
+	c.AllowEdits(e)
+	a, err := c.Ask(context.Background(), "delete my Heap note")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.Declined || a.Unverified || a.NotCovered || a.Text != cannotDoText {
+		t.Errorf("got %+v", a)
+	}
+}

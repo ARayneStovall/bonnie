@@ -148,3 +148,18 @@ func TestDiff(t *testing.T) {
 		t.Errorf("changed line endings are hidden: %q", got)
 	}
 }
+
+func TestDuplicates(t *testing.T) {
+	before := "## Questions\n4. Why is heapify O(n) rather than O(n log n)?\nreturn x\n"
+	after := before + "4. why is heapify O(n)  rather than O(n log n)?\nreturn x\n"
+	if got := Duplicates(before, after); len(got) != 1 {
+		t.Errorf("repeated question: got %q", got)
+	}
+	// Moving a line, or adding a new one, repeats nothing.
+	moved := "4. Why is heapify O(n) rather than O(n log n)?\n## Questions\nreturn x\n"
+	for _, after := range []string{moved, before + "5. How do you find the ten largest numbers?\n"} {
+		if got := Duplicates(before, after); got != nil {
+			t.Errorf("%q: got %q", after, got)
+		}
+	}
+}

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vaultChat</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav>
+  <input id="filter" type="search" placeholder="Filter notes" aria-label="Filter notes">
+  <button id="history-button" type="button">Changes</button>
+  <ul id="notes"></ul>
+</nav>
+<main id="reader"><p class="quiet">Pick a note, or ask a question.</p></main>
+<aside>
+  <div id="log" aria-live="polite"></div>
+  <form id="ask">
+    <textarea id="question" rows="3" placeholder="Ask about your notes, or ask for a change" aria-label="Question"></textarea>
+    <button id="send">Send</button>
+  </form>
+</aside>
+<script src="app.js"></script>
+</body>
+</html>

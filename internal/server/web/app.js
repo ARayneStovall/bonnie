@@ -1,0 +1,299 @@
+"use strict";
+
+// The token arrives after # in the address vaultchat printed. Keep it for this
+// tab and take it out of the address bar.
+if (location.hash.length > 1) {
+  sessionStorage.setItem("token", location.hash.slice(1));
+  history.replaceState(null, "", location.pathname);
+}
+const token = sessionStorage.getItem("token") || "";
+
+const $ = (id) => document.getElementById(id);
+const reader = $("reader"), log = $("log");
+
+// Text always goes in as text. Only HTML the server rendered uses innerHTML.
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+async function api(path, body) {
+  const options = { headers: { "X-Token": token } };
+  if (body) {
+    options.method = "POST";
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  return fetch("/api/" + path, options);
+}
+
+async function get(path, body) {
+  const response = await api(path, body);
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error);
+    error.diff = data.diff;
+    throw error;
+  }
+  return data;
+}
+
+let notes = [], version = 0, current = null;
+
+function listNotes() {
+  const filter = $("filter").value.toLowerCase();
+  const list = $("notes");
+  list.replaceChildren();
+  let folder = null;
+  for (const note of notes) {
+    if (!note.path.toLowerCase().includes(filter)) continue;
+    const dir = note.path.split("/").slice(0, -1).join("/");
+    if (dir !== folder) {
+      folder = dir;
+      if (dir) list.append(el("li", dir, "folder"));
+    }
+    const button = el("button", note.name, note.path === current ? "current" : "");
+    button.type = "button";
+    button.onclick = () => openNote(note.path);
+    const item = el("li");
+    item.append(button);
+    list.append(item);
+  }
+}
+
+// openNote shows a note, scrolled to a heading's line or text if given.
+async function openNote(path, line, heading) {
+  try {
+    const note = await get("note?path=" + encodeURIComponent(path));
+    const keep = path === current && !line && !heading ? reader.scrollTop : 0;
+    current = note.path;
+    const body = el("article");
+    body.innerHTML = note.html;
+    const tags = el("p", "", "tags");
+    for (const tag of note.tags) tags.append(el("span", "#" + tag));
+    reader.replaceChildren(el("p", note.path, "quiet"), tags, body);
+    reader.scrollTop = keep;
+    let target = null;
+    const headings = [...body.querySelectorAll("h1,h2,h3,h4,h5,h6")];
+    if (heading) target = headings.find((h) => h.textContent.toLowerCase() === heading.toLowerCase());
+    if (line) target = headings.filter((h) => Number(h.id.slice(1)) <= line).pop();
+    if (target) {
+      target.scrollIntoView();
+      target.classList.add("found");
+    }
+  } catch (error) {
+    current = null;
+    reader.replaceChildren(el("p", error.message, "warning"));
+  }
+  listNotes();
+}
+
+function diffBlock(diff) {
+  const pre = el("pre", "", "diff");
+  for (const line of diff.replace(/\n$/, "").split("\n")) {
+    const kind = line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : line.startsWith("@@") ? "at" : "";
+    pre.append(el("span", line || " ", kind));
+  }
+  return pre;
+}
+
+const shown = new Set(); // proposals already on screen
+
+function proposalCard(p) {
+  shown.add(p.id);
+  const card = el("section", "", "proposal");
+  card.append(el("h3", (p.create ? "New note: " : "Change to ") + p.path));
+  if (p.reason) card.append(el("p", p.reason, "quiet"));
+  for (const line of p.warnings || []) card.append(el("p", "The note would have this line twice: " + line, "warning"));
+  card.append(diffBlock(p.diff));
+  const buttons = el("div", "", "buttons");
+  const result = el("p", "", "quiet");
+  for (const [label, approve] of [["Approve", true], ["Reject", false]]) {
+    const button = el("button", label, approve ? "approve" : "");
+    button.type = "button";
+    button.onclick = async () => {
+      buttons.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      try {
+        const done = await get("decide", { id: p.id, approve });
+        result.textContent = done.saved ? "Saved. Undo it under Changes." : "Rejected. Nothing was changed.";
+        buttons.remove();
+        if (done.saved) await openNote(p.path);
+      } catch (error) {
+        result.textContent = error.message;
+        result.className = "warning";
+        buttons.remove();
+      }
+    };
+    buttons.append(button);
+  }
+  card.append(buttons, result);
+  return card;
+}
+
+function addAnswer(box, answer) {
+  if (answer.notCovered) box.append(el("p", "Your notes don't seem to cover this.", "quiet"));
+  const text = el("div");
+  text.innerHTML = answer.html;
+  text.addEventListener("click", (event) => {
+    const cite = event.target.closest("a.cite");
+    if (!cite) return;
+    const source = answer.sources[cite.dataset.source - 1];
+    openNote(source.path, source.line);
+  });
+  box.append(text);
+  if (answer.unverified) box.append(el("p", "This answer isn't properly backed by your notes. Check it before relying on it.", "warning"));
+  if (answer.sources.length) {
+    const list = el("ol", "", "sources");
+    for (const source of answer.sources) {
+      const button = el("button", source.title);
+      button.type = "button";
+      button.onclick = () => openNote(source.path, source.line);
+      const item = el("li");
+      item.append(button);
+      list.append(item);
+    }
+    box.append(list);
+  }
+  for (const p of answer.proposals) box.append(proposalCard(p));
+}
+
+async function ask(question) {
+  log.append(el("p", question, "question"));
+  const box = el("div", "", "answer");
+  const step = el("p", "Thinking…", "quiet");
+  box.append(step);
+  log.append(box);
+  log.scrollTop = log.scrollHeight;
+  const show = (message) => {
+    if (message.step) step.textContent = message.step + "…";
+    if (message.error) {
+      step.textContent = "That didn't work: " + message.error;
+      step.className = "warning";
+    }
+    if (message.answer) {
+      step.remove();
+      addAnswer(box, message.answer);
+      box.scrollIntoView({ block: "start" });
+    }
+  };
+  try {
+    const response = await api("chat", { question });
+    if (!response.ok) return show(await response.json());
+    // One JSON object per line, as they happen.
+    const stream = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffered = "";
+    for (;;) {
+      const { value, done } = await stream.read();
+      if (done) break;
+      const lines = (buffered + value).split("\n");
+      buffered = lines.pop();
+      lines.filter(Boolean).forEach((line) => show(JSON.parse(line)));
+    }
+  } catch (error) {
+    show({ error: error.message });
+  }
+}
+
+async function showHistory() {
+  const changes = await get("history");
+  current = null;
+  listNotes();
+  reader.replaceChildren(el("h1", "Changes you approved"));
+  if (!changes.length) reader.append(el("p", "None yet.", "quiet"));
+  for (const change of changes) {
+    const row = el("section", "", "change");
+    row.append(el("h3", change.path), el("p", change.reason, "quiet"));
+    if (change.undone) {
+      row.append(el("p", "Undone.", "quiet"));
+    } else {
+      const button = el("button", "Undo");
+      button.type = "button";
+      button.onclick = async () => {
+        button.disabled = true;
+        row.querySelectorAll(".warning, .diff").forEach((e) => e.remove());
+        try {
+          await get("undo", { id: change.id });
+          button.replaceWith(el("p", "Undone.", "quiet"));
+        } catch (error) {
+          row.append(el("p", error.message, "warning"));
+          if (error.diff) row.append(diffBlock(error.diff));
+          button.disabled = false; // it works once the note is put back
+        }
+      };
+      row.append(button);
+    }
+    reader.append(row);
+  }
+}
+
+// poll notices saves from Obsidian, and restores waiting changes after a reload.
+async function poll() {
+  try {
+    const state = await get("state");
+    if (state.version !== version) {
+      version = state.version;
+      notes = await get("notes");
+      if (current) await openNote(current);
+      else listNotes();
+    }
+    // While a question is in progress its own reply shows the proposals.
+    if (!busy) {
+      for (const p of state.pending) if (!shown.has(p.id)) log.append(proposalCard(p));
+    }
+  } catch (error) {
+    reader.replaceChildren(el("p", "Can't reach vaultchat: " + error.message, "warning"));
+    version = 0;
+  }
+  setTimeout(poll, 2000);
+}
+
+let busy = false;
+
+$("ask").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const question = $("question").value.trim();
+  if (!question || busy) return;
+  busy = true;
+  $("send").disabled = true;
+  $("question").value = "";
+  await ask(question);
+  busy = false;
+  $("send").disabled = false;
+});
+$("question").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $("ask").requestSubmit();
+  }
+});
+$("filter").addEventListener("input", listNotes);
+$("history-button").addEventListener("click", showHistory);
+reader.addEventListener("click", (event) => {
+  const link = event.target.closest("a");
+  if (!link) return;
+  if (link.classList.contains("wiki")) {
+    event.preventDefault();
+    openNote(link.dataset.note || current, 0, link.dataset.heading);
+  } else {
+    // Other links leave the app, so they open in a new tab.
+    link.target = "_blank";
+    link.rel = "noreferrer";
+  }
+});
+log.addEventListener("click", (event) => {
+  const link = event.target.closest("a");
+  if (!link) return;
+  if (link.classList.contains("wiki")) {
+    event.preventDefault();
+    openNote(link.dataset.note, 0, link.dataset.heading);
+  } else if (link.classList.contains("cite")) {
+    event.preventDefault();
+  } else {
+    link.target = "_blank";
+    link.rel = "noreferrer";
+  }
+});
+
+poll();

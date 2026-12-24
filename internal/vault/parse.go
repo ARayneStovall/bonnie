@@ -123,6 +123,15 @@ func Parse(text string) Parsed {
 	return out
 }
 
+// Body splits a note into its frontmatter and the rest. skipped is how many
+// lines came before the rest, so its line numbers can be matched to the file.
+func Body(text string) (rest string, skipped int) {
+	text = strings.ReplaceAll(strings.TrimPrefix(text, "\ufeff"), "\r\n", "\n")
+	lines := strings.Split(text, "\n")
+	skipped = frontmatterEnd(lines)
+	return strings.Join(lines[skipped:], "\n"), skipped
+}
+
 // frontmatterEnd returns the index of the first line after the frontmatter,
 // or 0 when there is none (including when it is never closed).
 func frontmatterEnd(lines []string) int {

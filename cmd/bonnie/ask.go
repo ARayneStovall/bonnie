@@ -7,10 +7,10 @@ import (
 	"io"
 	"strings"
 
-	"github.com/ARayneStovall/vaultChat/internal/chat"
-	"github.com/ARayneStovall/vaultChat/internal/edit"
-	"github.com/ARayneStovall/vaultChat/internal/index"
-	"github.com/ARayneStovall/vaultChat/internal/vault"
+	"github.com/ARayneStovall/bonnie/internal/chat"
+	"github.com/ARayneStovall/bonnie/internal/edit"
+	"github.com/ARayneStovall/bonnie/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/vault"
 )
 
 // session is one run of the ask command.
@@ -82,7 +82,7 @@ func (s *session) decide(ctx context.Context, p edit.Proposal, n, of int) error 
 		s.talk.Tell("(Your proposed change to " + p.Path + " couldn't be saved.)")
 		return nil
 	}
-	fmt.Fprintf(s.out, "Saved. To reverse it: vaultchat undo %s\n", change.ID)
+	fmt.Fprintf(s.out, "Saved. To reverse it: bonnie undo %s\n", change.ID)
 	s.talk.Tell("(I approved your proposed change to " + p.Path + ", and it is saved.)")
 	return s.resync()
 }

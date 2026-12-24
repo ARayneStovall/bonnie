@@ -18,10 +18,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ARayneStovall/vaultChat/internal/chat"
-	"github.com/ARayneStovall/vaultChat/internal/edit"
-	"github.com/ARayneStovall/vaultChat/internal/index"
-	"github.com/ARayneStovall/vaultChat/internal/vault"
+	"github.com/ARayneStovall/bonnie/internal/chat"
+	"github.com/ARayneStovall/bonnie/internal/edit"
+	"github.com/ARayneStovall/bonnie/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/vault"
 )
 
 //go:embed web
@@ -153,7 +153,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Token")), []byte(s.token)) != 1 {
-			fail(w, http.StatusUnauthorized, errors.New("open the address that vaultchat serve printed"))
+			fail(w, http.StatusUnauthorized, errors.New("open the address that bonnie serve printed"))
 			return
 		}
 		api.ServeHTTP(w, r)

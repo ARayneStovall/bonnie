@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ARayneStovall/vaultChat/internal/chat"
-	"github.com/ARayneStovall/vaultChat/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/chat"
+	"github.com/ARayneStovall/bonnie/internal/index"
 )
 
 // Case is one question. Any of Notes can answer it. With no Notes, the vault

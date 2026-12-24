@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ARayneStovall/vaultChat/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/index"
 )
 
 // questionsHeading is the heading that holds a note's practice questions.

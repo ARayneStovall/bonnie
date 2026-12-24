@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ARayneStovall/vaultChat/internal/index"
-	"github.com/ARayneStovall/vaultChat/internal/vault"
+	"github.com/ARayneStovall/bonnie/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/vault"
 )
 
 // fake plays back replies and records what it was sent.

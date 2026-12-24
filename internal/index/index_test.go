@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ARayneStovall/vaultChat/internal/vault"
+	"github.com/ARayneStovall/bonnie/internal/vault"
 )
 
 func open(t *testing.T, file string) *Index {

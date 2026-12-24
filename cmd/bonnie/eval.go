@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ARayneStovall/vaultChat/internal/edit"
-	"github.com/ARayneStovall/vaultChat/internal/eval"
-	"github.com/ARayneStovall/vaultChat/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/edit"
+	"github.com/ARayneStovall/bonnie/internal/eval"
+	"github.com/ARayneStovall/bonnie/internal/index"
 )
 
 func evalSearch(out io.Writer, ix *index.Index, suite eval.Suite) error {

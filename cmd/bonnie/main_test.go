@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ARayneStovall/vaultChat/internal/chat"
+	"github.com/ARayneStovall/bonnie/internal/chat"
 )
 
 func TestCommands(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("VAULTCHAT_DATA", t.TempDir())
-	t.Setenv("VAULTCHAT_VAULT", root)
-	t.Setenv("VAULTCHAT_EXCLUDE", "private")
+	t.Setenv("BONNIE_DATA", t.TempDir())
+	t.Setenv("BONNIE_VAULT", root)
+	t.Setenv("BONNIE_EXCLUDE", "private")
 	os.Mkdir(filepath.Join(root, "private"), 0o755)
 	for name, text := range map[string]string{
 		"Heap.md":          "# Heap\nsmallest first, see [[Trie]]",
@@ -60,7 +60,7 @@ func (s *scripted) Generate(context.Context, chat.Request) (chat.Reply, error) {
 
 func TestAskChat(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("VAULTCHAT_DATA", t.TempDir())
+	t.Setenv("BONNIE_DATA", t.TempDir())
 	if err := os.WriteFile(filepath.Join(root, "Heap.md"), []byte("# Heap\nsmallest first"), 0o644); err != nil {
 		t.Fatal(err)
 	}

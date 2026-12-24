@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ARayneStovall/vaultChat/internal/vault"
+	"github.com/ARayneStovall/bonnie/internal/vault"
 )
 
 // Change is a proposal that was applied, kept so it can be undone.

@@ -17,7 +17,7 @@ import (
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 
-	"github.com/ARayneStovall/vaultChat/internal/vault"
+	"github.com/ARayneStovall/bonnie/internal/vault"
 )
 
 // schemaVersion must go up whenever the tables or vault.Parse change, so that

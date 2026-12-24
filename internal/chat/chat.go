@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ARayneStovall/vaultChat/internal/edit"
-	"github.com/ARayneStovall/vaultChat/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/edit"
+	"github.com/ARayneStovall/bonnie/internal/index"
 )
 
 // cannotDo is how the model says a change is one it has no tool for, and

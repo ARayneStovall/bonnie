@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ARayneStovall/vaultChat/internal/edit"
+	"github.com/ARayneStovall/bonnie/internal/edit"
 )
 
 // newEditor keeps each vault's history beside its index, outside the vault.

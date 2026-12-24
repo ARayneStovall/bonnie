@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ARayneStovall/vaultChat/internal/chat"
-	"github.com/ARayneStovall/vaultChat/internal/edit"
-	"github.com/ARayneStovall/vaultChat/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/chat"
+	"github.com/ARayneStovall/bonnie/internal/edit"
+	"github.com/ARayneStovall/bonnie/internal/index"
 )
 
 // EditCase is one request for a change, and what a good proposal looks like.

@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ARayneStovall/vaultChat/internal/chat"
+	"github.com/ARayneStovall/bonnie/internal/chat"
 )
 
 func TestApproveRejectUndo(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("VAULTCHAT_DATA", t.TempDir())
-	t.Setenv("VAULTCHAT_VAULT", root)
+	t.Setenv("BONNIE_DATA", t.TempDir())
+	t.Setenv("BONNIE_VAULT", root)
 	note := filepath.Join(root, "Heap.md")
 	os.WriteFile(note, []byte("# Heap\nsmallest first\n"), 0o644)
 	read := func() string {
@@ -63,8 +63,8 @@ func TestApproveRejectUndo(t *testing.T) {
 
 func TestEvalEdits(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("VAULTCHAT_DATA", t.TempDir())
-	t.Setenv("VAULTCHAT_VAULT", root)
+	t.Setenv("BONNIE_DATA", t.TempDir())
+	t.Setenv("BONNIE_VAULT", root)
 	note := filepath.Join(root, "Heap.md")
 	os.WriteFile(note, []byte("# Heap\nsmallest first\nkeep me\n"), 0o644)
 	cases := filepath.Join(root, "edits.json")

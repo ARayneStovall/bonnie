@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ARayneStovall/vaultChat/internal/chat"
+	"github.com/ARayneStovall/bonnie/internal/chat"
 )
 
 func TestEval(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("VAULTCHAT_DATA", t.TempDir())
-	t.Setenv("VAULTCHAT_VAULT", root)
+	t.Setenv("BONNIE_DATA", t.TempDir())
+	t.Setenv("BONNIE_VAULT", root)
 	write := func(name, text string) string {
 		file := filepath.Join(root, name)
 		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {

@@ -44,6 +44,25 @@ read [what leaves your computer](#what-leaves-your-computer).
 |---|---|
 | ![A diff with Approve and Reject buttons](docs/edit.png) | ![A question, a follow-up and cited feedback](docs/practice.png) |
 
+## Mac app
+
+```sh
+./macos/install.sh    # builds Bonnie.app and puts it in /Applications
+```
+
+Open Bonnie from Applications or Spotlight. The first time, she asks for your
+vault folder and your Gemini key, which goes in your Keychain. She opens in a
+Chrome window with no tabs or address bar (your usual browser if you don't have
+Chrome), and stops a few seconds after you close it. **Pick a copy of your vault
+first**, and read [what leaves your computer](#what-leaves-your-computer).
+
+To choose another vault or key, close her window, wait a few seconds, and run
+`open /Applications/Bonnie.app --args --setup`. Errors are logged in
+`~/Library/Logs/Bonnie.log`. After changing the code, run the install again;
+macOS may then ask again for access to your vault's folder.
+
+The app is built and signed on your own machine. There is no download.
+
 ## Design
 
 ```mermaid

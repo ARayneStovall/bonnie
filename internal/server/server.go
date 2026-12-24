@@ -52,6 +52,8 @@ type Server struct {
 	syncMu    sync.Mutex
 	signature string
 	version   int // goes up when the notes change
+
+	windows windows
 }
 
 // New makes a server for the page at 127.0.0.1:port.
@@ -70,6 +72,7 @@ func New(model chat.Model, ix *index.Index, editor edit.Editor, port int) (*Serv
 		pending: map[string]edit.Proposal{},
 	}
 	s.talk.AllowEdits(editor)
+	s.windows.since = time.Now()
 	s.speech, _ = model.(transcriber)
 	return s, s.Refresh()
 }
@@ -125,6 +128,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/state", s.state)
+	api.HandleFunc("GET /api/window", s.window)
 	api.HandleFunc("GET /api/notes", s.notes)
 	api.HandleFunc("GET /api/note", s.note)
 	api.HandleFunc("GET /api/history", s.history)
@@ -153,7 +157,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Token")), []byte(s.token)) != 1 {
-			fail(w, http.StatusUnauthorized, errors.New("open the address that bonnie serve printed"))
+			fail(w, http.StatusUnauthorized, errors.New("this page is out of date. Open Bonnie again, or use the address bonnie serve printed"))
 			return
 		}
 		api.ServeHTTP(w, r)

@@ -162,13 +162,13 @@ Mac, `~/Library/Application Support/vaultchat`) and is safe to delete.
 
 ### Search and answers
 
-`eval/questions.json` holds questions with the notes that can answer them, and
-some the vault doesn't cover. They are written for one particular vault, so
-write your own for yours.
+`vaultchat eval` takes a file of questions with the notes that can answer them,
+and some the vault doesn't cover. Write one for your vault, using
+`examples/questions.json` as a pattern.
 
 ```sh
-./vaultchat eval             # search only, nothing leaves your computer
-./vaultchat eval --answers   # also asks Gemini every question
+./vaultchat eval --vault <folder> questions.json             # search only, stays on your computer
+./vaultchat eval --vault <folder> --answers questions.json   # also asks Gemini every question
 ```
 
 Search is scored by where the first section from a right note appears. An answer
@@ -177,7 +177,8 @@ question. Headings in `ignore_sections`, such as self-test questions, never coun
 This doesn't judge the wording of the answer.
 
 These were measured on my own notes (146 of them, 20 questions they cover and 5 they don't),
-when each feature was built. My notes aren't in this repo.
+when each feature was built. My notes and the questions about them aren't in
+this repo.
 
 | | Before | After ranking those headings lower |
 |---|---|---|
@@ -199,8 +200,8 @@ search change, so expect new questions to do somewhat worse.
 
 ### Edits
 
-`./vaultchat eval --edits` scores the proposals for the requests in
-`eval/edits.json` without saving any.
+`vaultchat eval --edits` takes a file of requested changes and scores the
+proposals without saving any.
 
 One run on a copy of my vault got 14 of 15 right: 10 of the 11 requested changes,
 and nothing proposed for all 4 requests that shouldn't change anything. The one
@@ -231,11 +232,13 @@ sending, because Gemini made up answers for them.
 - The model's replies vary from run to run, and the scores above are single runs.
 - It can't delete, rename or move notes.
 - Desktop only. Voice needs a browser with a microphone; I tested Chrome.
-- The files in `eval/` name notes in my vault, so they only run there. Use
-  `examples/questions.json` as a pattern for your own.
 
 ## Tests
 
 ```sh
 go vet ./... && go test -race ./...
 ```
+
+## License
+
+[MIT](LICENSE)

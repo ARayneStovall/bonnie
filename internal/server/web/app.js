@@ -265,6 +265,18 @@ async function poll() {
 
 let busy = false;
 
+// stayOpen holds one request open while this page is, so the desktop app can
+// tell when its window has been closed.
+async function stayOpen() {
+  try {
+    const response = await api("window");
+    if (response.ok) await response.arrayBuffer(); // ends only if the server stops
+  } catch {
+    // The server has gone; poll says so.
+  }
+  setTimeout(stayOpen, 1000);
+}
+
 $("ask").addEventListener("submit", async (event) => {
   event.preventDefault();
   const question = $("question").value.trim();
@@ -316,3 +328,4 @@ document.querySelector("aside").addEventListener("click", (event) => {
 });
 
 poll();
+stayOpen();

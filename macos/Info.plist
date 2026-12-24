@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Bonnie</string>
+	<key>CFBundleIdentifier</key><string>io.github.araynestovall.bonnie</string>
+	<key>CFBundleExecutable</key><string>bonnie</string>
+	<key>CFBundleIconFile</key><string>Bonnie</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>1.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<!-- The window is Chrome's, so the program needs no Dock icon of its own. -->
+	<key>LSUIElement</key><true/>
+	<key>NSDesktopFolderUsageDescription</key><string>Bonnie reads and, when you approve, changes the notes in your vault.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Bonnie reads and, when you approve, changes the notes in your vault.</string>
+</dict>
+</plist>

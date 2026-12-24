@@ -30,6 +30,8 @@ const usage = `Usage:
                                     (sends the notes it reads to Google's Gemini)
   bonnie serve [--port 8477]     open your notes and the chat in a web page,
                                     on this computer only (uses Gemini too)
+  bonnie app [--setup]           open Bonnie in her own window (Mac); --setup
+                                    asks for the vault and key again
   bonnie history                 list the changes you have approved
   bonnie undo [id]               reverse the newest change, or the one named
   bonnie eval [--answers] [file] score search on known questions (eval/questions.json);
@@ -77,10 +79,16 @@ var newModel = func(ctx context.Context) (chat.Model, error) {
 }
 
 func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
+	if exe, err := os.Executable(); err == nil && opensAsApp(exe, args) {
+		return runApp(ctx, args)
+	}
 	if len(args) == 0 {
 		return errUsage
 	}
 	cmd, args := args[0], args[1:]
+	if cmd == "app" {
+		return runApp(ctx, args)
+	}
 	if cmd == "help" || cmd == "-h" || cmd == "--help" {
 		return flag.ErrHelp
 	}
@@ -143,9 +151,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return err
 	}
 	defer ix.Close()
-	for _, h := range strings.Split(envOr("BONNIE_DEMOTE", "Questions to test myself,Related,How I checked it"), ",") {
-		ix.Demote = append(ix.Demote, strings.TrimSpace(h))
-	}
+	demote(ix)
 
 	switch cmd {
 	case "serve":
@@ -210,6 +216,13 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	return nil
 }
 
+// demote ranks some headings lower in search.
+func demote(ix *index.Index) {
+	for _, h := range strings.Split(envOr("BONNIE_DEMOTE", "Questions to test myself,Related,How I checked it"), ",") {
+		ix.Demote = append(ix.Demote, strings.TrimSpace(h))
+	}
+}
+
 func openAndSync(root string, exclude []string) (*index.Index, index.Changes, error) {
 	var none index.Changes
 	notes, err := vault.Load(root, exclude)
@@ -232,22 +245,31 @@ func openAndSync(root string, exclude []string) (*index.Index, index.Changes, er
 	return ix, changes, nil
 }
 
-// indexFile gives each vault its own index, kept outside the vault. On a Mac
-// that is in ~/Library/Application Support/bonnie.
+// dataDir is where the program keeps its own files, outside any vault. On a
+// Mac that is ~/Library/Application Support/bonnie.
+func dataDir() (string, error) {
+	if dir := os.Getenv("BONNIE_DATA"); dir != "" {
+		return dir, nil
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(base, "bonnie")
+	// The app was called vaultchat. Keep its index and undo history.
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		if err := os.Rename(filepath.Join(base, "vaultchat"), dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("move the old vaultchat data: %w", err)
+		}
+	}
+	return dir, nil
+}
+
+// indexFile gives each vault its own index.
 func indexFile(root string) (string, error) {
-	dir := os.Getenv("BONNIE_DATA")
-	if dir == "" {
-		base, err := os.UserConfigDir()
-		if err != nil {
-			return "", err
-		}
-		dir = filepath.Join(base, "bonnie")
-		// The app was called vaultchat. Keep its index and undo history.
-		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-			if err := os.Rename(filepath.Join(base, "vaultchat"), dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return "", fmt.Errorf("move the old vaultchat data: %w", err)
-			}
-		}
+	dir, err := dataDir()
+	if err != nil {
+		return "", err
 	}
 	abs, err := filepath.Abs(root)
 	if err != nil {

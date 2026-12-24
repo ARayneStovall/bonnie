@@ -52,7 +52,11 @@ function say(text) {
   speechSynthesis.cancel();
   if (!$("speak").checked) return;
   const voices = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.startsWith("en"));
-  const voice = voices.find((v) => v.default) || voices.find((v) => v.name === "Samantha") ||
+  // Downloaded Premium and Enhanced voices sound much less robotic.
+  const better = (tag) => voices.filter((v) => v.name.includes(tag))
+    .sort((a, b) => (b.lang === "en-US") - (a.lang === "en-US"))[0];
+  const voice = better("(Premium)") || better("(Enhanced)") ||
+    voices.find((v) => v.default) || voices.find((v) => v.name === "Samantha") ||
     voices.find((v) => v.lang === "en-US");
   if (!voice) return;
   const speech = new SpeechSynthesisUtterance(text);

@@ -13,8 +13,10 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ARayneStovall/vaultChat/internal/chat"
+	"github.com/ARayneStovall/vaultChat/internal/eval"
 	"github.com/ARayneStovall/vaultChat/internal/gemini"
 	"github.com/ARayneStovall/vaultChat/internal/index"
 	"github.com/ARayneStovall/vaultChat/internal/vault"
@@ -25,13 +27,17 @@ const usage = `Usage:
   vaultchat search [-n 10] <words>  find sections about something
   vaultchat ask [question]          answer from your notes; with no question, start a chat
                                     (sends the notes it reads to Google's Gemini)
+  vaultchat eval [--answers] [file] score search on known questions (eval/questions.json);
+                                    --answers also scores answers, through Gemini
+                                    --pause 10s is the wait between those questions
 
 Options for all of them:
   --vault <folder>   the vault (or set VAULTCHAT_VAULT)
   --exclude <list>   folders or files to leave out, separated by commas
                      (or set VAULTCHAT_EXCLUDE; default "CLAUDE.md,templates")
 
-ask needs GEMINI_API_KEY. VAULTCHAT_MODEL picks another Gemini model.
+ask and eval --answers need GEMINI_API_KEY. VAULTCHAT_MODEL picks another Gemini model.
+VAULTCHAT_DEMOTE lists headings to rank lower in search, separated by commas.
 Settings can also go in a file called .env in the current folder.
 `
 
@@ -71,7 +77,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	if cmd == "help" || cmd == "-h" || cmd == "--help" {
 		return flag.ErrHelp
 	}
-	if cmd != "index" && cmd != "search" && cmd != "ask" {
+	if cmd != "index" && cmd != "search" && cmd != "ask" && cmd != "eval" {
 		return fmt.Errorf("unknown command %q (try: vaultchat help)", cmd)
 	}
 
@@ -79,13 +85,17 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	fs.SetOutput(io.Discard) // errors are returned, and printed once by main
 	root := fs.String("vault", os.Getenv("VAULTCHAT_VAULT"), "")
 	exclude := fs.String("exclude", envOr("VAULTCHAT_EXCLUDE", "CLAUDE.md,templates"), "")
-	var gaps *bool
+	var gaps, answers *bool
 	var limit *int
+	var pause *time.Duration
 	switch cmd {
 	case "index":
 		gaps = fs.Bool("gaps", false, "")
 	case "search":
 		limit = fs.Int("n", 10, "")
+	case "eval":
+		answers = fs.Bool("answers", false, "")
+		pause = fs.Duration("pause", 10*time.Second, "")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -95,6 +105,9 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	}
 	if cmd == "index" && fs.NArg() > 0 {
 		return fmt.Errorf("index doesn't take %q", fs.Arg(0))
+	}
+	if cmd == "eval" && fs.NArg() > 1 {
+		return errors.New("eval takes one file; options go before it")
 	}
 	if cmd == "search" && *limit < 1 {
 		return errors.New("-n must be at least 1")
@@ -106,6 +119,9 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return err
 	}
 	defer ix.Close()
+	for _, h := range strings.Split(envOr("VAULTCHAT_DEMOTE", "Questions to test myself,Related,How I checked it"), ",") {
+		ix.Demote = append(ix.Demote, strings.TrimSpace(h))
+	}
 
 	switch cmd {
 	case "ask":
@@ -118,6 +134,19 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 			return ask(ctx, out, talk, strings.Join(fs.Args(), " "))
 		}
 		return askLoop(ctx, in, out, talk)
+	case "eval":
+		file := filepath.Join("eval", "questions.json")
+		if fs.NArg() > 0 {
+			file = fs.Arg(0)
+		}
+		suite, err := eval.Load(file, ix)
+		if err != nil {
+			return err
+		}
+		if err := evalSearch(out, ix, suite); err != nil || !*answers {
+			return err
+		}
+		return evalAnswers(ctx, out, ix, suite, *pause)
 	case "search":
 		return search(out, ix, strings.Join(fs.Args(), " "), *limit)
 	}

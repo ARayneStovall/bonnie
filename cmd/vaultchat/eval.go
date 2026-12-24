@@ -1,0 +1,99 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/ARayneStovall/vaultChat/internal/eval"
+	"github.com/ARayneStovall/vaultChat/internal/index"
+)
+
+func evalSearch(out io.Writer, ix *index.Index, suite eval.Suite) error {
+	covered, first, top5 := 0, 0, 0
+	fmt.Fprintln(out, "Place of the first section that can answer it:")
+	for _, c := range suite.Questions {
+		if len(c.Notes) == 0 {
+			continue
+		}
+		rank, err := suite.Rank(ix, c)
+		if err != nil {
+			return fmt.Errorf("%q: %w", c.Question, err)
+		}
+		covered++
+		place := fmt.Sprint(rank)
+		switch {
+		case rank == 0:
+			place = "-"
+		case rank == 1:
+			first++
+			top5++
+		case rank <= 5:
+			top5++
+		}
+		fmt.Fprintf(out, "  %3s  %s\n", place, c.Question)
+	}
+	fmt.Fprintf(out, "\nSearch: right section first %s, in the top 5 %s\n", share(first, covered), share(top5, covered))
+	return nil
+}
+
+func evalAnswers(ctx context.Context, out io.Writer, ix *index.Index, suite eval.Suite, pause time.Duration) error {
+	model, err := newModel(ctx)
+	if err != nil {
+		return err
+	}
+	var covered, cited, missing, admitted, unverified, failed int
+	fmt.Fprintln(out, "\nAnswers:")
+	err = suite.Answers(ctx, model, ix, pause, func(v eval.Verdict) {
+		mark := "ok"
+		if !v.Right {
+			mark = "WRONG"
+		}
+		if v.Err != nil {
+			failed++
+			fmt.Fprintf(out, "  error  %s\n         %v\n", v.Case.Question, v.Err)
+			return
+		}
+		if len(v.Case.Notes) == 0 {
+			missing++
+			if v.Right {
+				admitted++
+			}
+		} else {
+			covered++
+			if v.Right {
+				cited++
+			}
+		}
+		if v.Answer.Unverified {
+			unverified++
+		}
+		fmt.Fprintf(out, "  %-5s  %s\n", mark, v.Case.Question)
+		if !v.Right {
+			var paths []string
+			for _, s := range v.Answer.Sources {
+				paths = append(paths, s.Path)
+			}
+			fmt.Fprintf(out, "         said not covered: %t, unverified: %t, cited: %s\n",
+				v.Answer.NotCovered, v.Answer.Unverified, strings.Join(paths, ", "))
+		}
+	})
+	fmt.Fprintf(out, "\nAnswers: cited a right note %s, said so when the notes don't cover it %s, unverified %d\n",
+		share(cited, covered), share(admitted, missing), unverified)
+	if left := len(suite.Questions) - covered - missing; left > 0 {
+		fmt.Fprintf(out, "Not scored: %d of %d (%d failed)\n", left, len(suite.Questions), failed)
+		if err == nil {
+			err = fmt.Errorf("%d questions got no answer, so these scores are incomplete", left)
+		}
+	}
+	return err
+}
+
+func share(n, of int) string {
+	if of == 0 {
+		return "0 of 0"
+	}
+	return fmt.Sprintf("%d of %d (%.0f%%)", n, of, 100*float64(n)/float64(of))
+}

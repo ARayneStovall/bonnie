@@ -4,6 +4,7 @@ package index
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -33,7 +34,14 @@ CREATE VIRTUAL TABLE sections USING fts5(
 );`
 
 // Index is an open index file.
-type Index struct{ db *sql.DB }
+type Index struct {
+	db *sql.DB
+
+	// Demote lists headings that Search ranks lower, ignoring case. They are
+	// for sections that repeat a note's words without explaining anything,
+	// such as self-test questions.
+	Demote []string
+}
 
 // Open opens the index at file, creating it if needed.
 func Open(file string) (*Index, error) {
@@ -45,7 +53,7 @@ func Open(file string) (*Index, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open index: %w", err)
 	}
-	ix := &Index{db}
+	ix := &Index{db: db}
 	if err := ix.prepare(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("open index %s: %w", file, err)
@@ -186,11 +194,18 @@ func (ix *Index) Search(query string, limit int) ([]Result, error) {
 	if match == "" {
 		return nil, ErrEmptyQuery
 	}
-	// The weights follow the column order: name, trail, tags, body.
+	demote, err := json.Marshal(ix.Demote)
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+	// The weights follow the column order: name, trail, tags, body. Scores are
+	// negative and lowest is best, so halving one moves it down.
 	rows, err := ix.db.Query(`
 		SELECT path, name, heading, line, snippet(sections, 3, '', '', '…', 24)
 		FROM sections WHERE sections MATCH ?
-		ORDER BY bm25(sections, 4, 4, 2, 1), path, line LIMIT ?`, match, limit)
+		ORDER BY bm25(sections, 4, 4, 2, 1) *
+			CASE WHEN heading COLLATE NOCASE IN (SELECT value FROM json_each(?)) THEN 0.5 ELSE 1 END,
+			path, line LIMIT ?`, match, string(demote), limit)
 	if err != nil {
 		return nil, fmt.Errorf("search: %w", err)
 	}

@@ -147,3 +147,29 @@ func TestRead(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestDemote(t *testing.T) {
+	ix, err := Open(filepath.Join(t.TempDir(), "i.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ix.Close()
+	text := "# Locks\n## Quiz\nWhat is a deadlock?\n## Fixing it\nAvoid deadlock by taking the locks in one fixed order every time."
+	if _, err := ix.Sync([]vault.Note{{Path: "Locks.md", Name: "Locks", Text: text, Hash: "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	first := func() string {
+		results, err := ix.Search("deadlock", 5)
+		if err != nil || len(results) != 2 {
+			t.Fatalf("got %v, %v; want both sections", results, err)
+		}
+		return results[0].Heading
+	}
+	if got := first(); got != "Quiz" {
+		t.Fatalf("without Demote %q came first, so this test proves nothing", got)
+	}
+	ix.Demote = []string{"quiz"}
+	if got := first(); got != "Fixing it" {
+		t.Errorf("with Demote %q came first", got)
+	}
+}

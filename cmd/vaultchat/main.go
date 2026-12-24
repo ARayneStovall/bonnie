@@ -1,16 +1,21 @@
-// Command vaultchat searches an Obsidian vault.
+// Command vaultchat searches an Obsidian vault and answers questions about it.
 package main
 
 import (
+	"bufio"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 
+	"github.com/ARayneStovall/vaultChat/internal/chat"
+	"github.com/ARayneStovall/vaultChat/internal/gemini"
 	"github.com/ARayneStovall/vaultChat/internal/index"
 	"github.com/ARayneStovall/vaultChat/internal/vault"
 )
@@ -18,17 +23,27 @@ import (
 const usage = `Usage:
   vaultchat index [--gaps]          update the index; --gaps lists links to missing notes
   vaultchat search [-n 10] <words>  find sections about something
+  vaultchat ask [question]          answer from your notes; with no question, start a chat
+                                    (sends the notes it reads to Google's Gemini)
 
-Options for both:
+Options for all of them:
   --vault <folder>   the vault (or set VAULTCHAT_VAULT)
   --exclude <list>   folders or files to leave out, separated by commas
                      (or set VAULTCHAT_EXCLUDE; default "CLAUDE.md,templates")
+
+ask needs GEMINI_API_KEY. VAULTCHAT_MODEL picks another Gemini model.
+Settings can also go in a file called .env in the current folder.
 `
 
 var errUsage = errors.New("usage")
 
 func main() {
-	err := run(os.Args[1:], os.Stdout)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	err := loadDotEnv(".env")
+	if err == nil {
+		err = run(ctx, os.Args[1:], os.Stdin, os.Stdout)
+	}
 	switch {
 	case err == nil, errors.Is(err, flag.ErrHelp):
 		if err != nil {
@@ -43,7 +58,12 @@ func main() {
 	}
 }
 
-func run(args []string, out io.Writer) error {
+// newModel is replaced in tests, so they never call Gemini.
+var newModel = func(ctx context.Context) (chat.Model, error) {
+	return gemini.New(ctx, os.Getenv("GEMINI_API_KEY"), envOr("VAULTCHAT_MODEL", gemini.DefaultModel), "")
+}
+
+func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
 	if len(args) == 0 {
 		return errUsage
 	}
@@ -51,7 +71,7 @@ func run(args []string, out io.Writer) error {
 	if cmd == "help" || cmd == "-h" || cmd == "--help" {
 		return flag.ErrHelp
 	}
-	if cmd != "index" && cmd != "search" {
+	if cmd != "index" && cmd != "search" && cmd != "ask" {
 		return fmt.Errorf("unknown command %q (try: vaultchat help)", cmd)
 	}
 
@@ -61,9 +81,10 @@ func run(args []string, out io.Writer) error {
 	exclude := fs.String("exclude", envOr("VAULTCHAT_EXCLUDE", "CLAUDE.md,templates"), "")
 	var gaps *bool
 	var limit *int
-	if cmd == "index" {
+	switch cmd {
+	case "index":
 		gaps = fs.Bool("gaps", false, "")
-	} else {
+	case "search":
 		limit = fs.Int("n", 10, "")
 	}
 	if err := fs.Parse(args); err != nil {
@@ -86,7 +107,18 @@ func run(args []string, out io.Writer) error {
 	}
 	defer ix.Close()
 
-	if cmd == "search" {
+	switch cmd {
+	case "ask":
+		model, err := newModel(ctx)
+		if err != nil {
+			return err
+		}
+		talk := chat.New(model, ix)
+		if fs.NArg() > 0 {
+			return ask(ctx, out, talk, strings.Join(fs.Args(), " "))
+		}
+		return askLoop(ctx, in, out, talk)
+	case "search":
 		return search(out, ix, strings.Join(fs.Args(), " "), *limit)
 	}
 	fmt.Fprintf(out, "%d notes: %d added, %d updated, %d removed, %d unchanged\n",
@@ -177,4 +209,54 @@ func envOr(name, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func ask(ctx context.Context, out io.Writer, talk *chat.Conversation, question string) error {
+	answer, err := talk.Ask(ctx, question)
+	if err != nil {
+		return err
+	}
+	if answer.NotCovered {
+		fmt.Fprintln(out, "Your notes don't seem to cover this.")
+	}
+	if answer.Text != "" {
+		fmt.Fprintln(out, answer.Text)
+	}
+	if answer.Unverified {
+		fmt.Fprintln(out, "\nWarning: this answer isn't properly backed by your notes. Check it before relying on it.")
+	}
+	if len(answer.Sources) > 0 {
+		fmt.Fprintln(out, "\nSources:")
+	}
+	for i, s := range answer.Sources {
+		title := s.Name
+		if s.Heading != "" && s.Heading != s.Name {
+			title += " > " + s.Heading
+		}
+		fmt.Fprintf(out, "  [%d] %s (%s:%d)\n", i+1, title, s.Path, s.Line)
+	}
+	return nil
+}
+
+// askLoop is a chat. A failed question is reported and the chat carries on.
+func askLoop(ctx context.Context, in io.Reader, out io.Writer, talk *chat.Conversation) error {
+	fmt.Fprintln(out, "Ask about your notes. Press Ctrl-D to stop.")
+	lines := bufio.NewScanner(in)
+	lines.Buffer(nil, 1<<20)
+	for {
+		fmt.Fprint(out, "\n> ")
+		if !lines.Scan() {
+			fmt.Fprintln(out)
+			return lines.Err()
+		}
+		if strings.TrimSpace(lines.Text()) == "" {
+			continue
+		}
+		if err := ask(ctx, out, talk, lines.Text()); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			fmt.Fprintln(out, "That didn't work:", err)
+		}
+	}
 }

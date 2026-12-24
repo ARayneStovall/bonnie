@@ -121,3 +121,29 @@ func TestGaps(t *testing.T) {
 		t.Errorf("got %+v want %+v", got, want)
 	}
 }
+
+func TestRead(t *testing.T) {
+	ix := open(t, filepath.Join(t.TempDir(), "i.db"))
+	other := vault.Note{Path: "misc/Heap.md", Name: "Heap", Hash: "1", Text: "other"}
+	sync(t, ix, hash, heap, other)
+	for _, ref := range []string{"Hash Table", "hash table", "ds/Hash Table.md", "DS/hash table"} {
+		s, err := ix.Read(ref)
+		if err != nil || len(s) != 2 || s[1].Trail != "Hash Table > Collisions" || s[1].Line != 6 {
+			t.Errorf("%q: %+v, %v", ref, s, err)
+		}
+	}
+	if s, err := ix.Read("misc/Heap"); err != nil || len(s) != 1 || s[0].Body != "other" {
+		t.Errorf("by path: %+v, %v", s, err)
+	}
+	if _, err := ix.Read("Heap"); err == nil || errors.Is(err, ErrNoNote) {
+		t.Errorf("two notes share this name, got %v", err)
+	}
+	if _, err := ix.Read("/etc/hosts"); !errors.Is(err, ErrNoNote) {
+		t.Errorf("got %v", err)
+	}
+	// Excluding a note later removes it, so it can't be read any more.
+	sync(t, ix, hash)
+	if _, err := ix.Read("ds/Heap.md"); !errors.Is(err, ErrNoNote) {
+		t.Errorf("got %v", err)
+	}
+}

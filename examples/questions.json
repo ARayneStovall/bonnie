@@ -1,0 +1,11 @@
+{
+  "ignore_sections": ["Questions to test myself", "Related"],
+  "questions": [
+    {"question": "what makes a hash table slow down?", "notes": ["data-structures/Hash Table.md"]},
+    {"question": "when should I use a heap instead of sorting?", "notes": ["data-structures/Heap.md"]},
+    {"question": "how does a cache decide what to throw away?", "notes": ["data-structures/LRU Cache.md"]},
+    {"question": "does dijkstra work with negative weights?", "notes": ["algorithms/Dijkstra's Algorithm.md"]},
+    {"question": "how do I stop recursion repeating work?", "notes": ["algorithms/Dynamic Programming.md"]},
+    {"question": "how do I balance a red black tree?", "notes": []}
+  ]
+}

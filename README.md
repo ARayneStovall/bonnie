@@ -1,17 +1,84 @@
 # vaultChat
 
-Search an Obsidian vault, ask it questions and have it suggest edits, from the
-command line. Nothing is changed until you approve it.
+Ask questions about your [Obsidian](https://obsidian.md) notes, have changes
+suggested to them, and practise interview questions from them out loud. Written
+in Go. It runs on your computer and uses Google's Gemini as the model.
+
+The rule throughout: **the model proposes, and the program checks, shows and
+writes.** The model never writes a file.
+
+![An answer with a citation, opened beside the note it came from](docs/ask.png)
+
+## Try it on the sample notes
+
+You need Go (the version in `go.mod` or newer) and, for anything that uses the
+model, a free [Gemini API key](https://aistudio.google.com/apikey). The sample
+notes in `examples/notes` are made up for this, so nothing of yours is sent.
 
 ```sh
 go build ./cmd/vaultchat
-export VAULTCHAT_VAULT=/path/to/vault
-./vaultchat index --gaps
-./vaultchat search hash collisions
-./vaultchat ask "when is a hash table slow?"   # or just: ask, for a chat
+
+# No key needed, nothing leaves your computer
+./vaultchat search --vault examples/notes heap
+./vaultchat index --vault examples/notes --gaps
+./vaultchat eval --vault examples/notes examples/questions.json
+
+# Needs a key
+export GEMINI_API_KEY=your-key
+cp -R examples/notes /tmp/sample-notes      # so approved changes don't edit the repo
+./vaultchat serve --vault /tmp/sample-notes # open the address it prints
 ```
 
-`ask` needs a `GEMINI_API_KEY`. Settings can go in `.env`; see `.env.example`.
+In the page, try:
+
+1. Ask *why does a hash table slow down as it fills up?* and click the citation.
+2. Ask *add a self-test question to my Heap note about what push and pop cost*,
+   read the change, approve it, then undo it under **Changes**.
+3. Click **Practice interview**, pick a note and answer a question.
+
+To use your own vault, pass its folder to `--vault`, or set `VAULTCHAT_VAULT`.
+Settings can also go in `.env`; see `.env.example`. **Try a copy first**, and
+read [what leaves your computer](#what-leaves-your-computer).
+
+| A proposed change | Interview practice |
+|---|---|
+| ![A diff with Approve and Reject buttons](docs/edit.png) | ![A question, a follow-up and cited feedback](docs/practice.png) |
+
+## Design
+
+```mermaid
+flowchart LR
+    V[("Vault<br>markdown files")] -->|read| I[("Search index<br>SQLite")]
+    I -->|search and read tools| C["Chat loop"]
+    C <--> M["Gemini"]
+    C -->|answer| K["Check citations"] --> U["You"]
+    C -->|proposed change| P["Check it, show the diff"] --> U
+    U -->|approve| W["Write, keep history"] --> V
+```
+
+| Package | Job |
+|---|---|
+| `internal/vault` | Read and parse notes. The only code that writes them |
+| `internal/index` | Full-text index, split by heading |
+| `internal/chat` | The model's tools, citation checks, practice |
+| `internal/edit` | Check proposals, make diffs, apply, undo |
+| `internal/server` | The local web page |
+| `internal/gemini` | The one package that talks to Google |
+| `internal/eval` | Scoring |
+
+The model sits behind a small interface, so the tests use a fake one and need no
+key or network. Plain full-text search did well enough on the scores below that
+I didn't add embeddings.
+
+## Commands
+
+```sh
+./vaultchat index --gaps                       # update the index, list missing notes
+./vaultchat search hash collisions
+./vaultchat ask "when is a hash table slow?"   # or just: ask, for a chat
+./vaultchat serve                              # the web page
+./vaultchat help                               # everything else
+```
 
 Search ranks some headings lower, because they repeat a note's words without
 answering anything: "Questions to test myself", "Related" and "How I checked it".
@@ -25,43 +92,7 @@ turns them into sources and drops any ID the model was never given. An answer
 with missing or made-up citations is sent back once, then shown with a warning.
 This proves the model read what it cites, not that it understood it.
 
-## Scoring
-
-`eval/questions.json` holds questions with the notes that can answer them, and
-some the vault doesn't cover. They are written for one particular vault, so
-write your own for yours.
-
-```sh
-./vaultchat eval             # search only, nothing leaves your computer
-./vaultchat eval --answers   # also asks Gemini every question
-```
-
-Search is scored by where the first section from a right note appears. An answer
-is right if it cites a right note, or says so when the notes don't cover the
-question. Headings in `ignore_sections`, such as self-test questions, never count.
-This doesn't judge the wording of the answer.
-
-On my notes (146 of them, 20 questions they cover and 5 they don't):
-
-| | Before | After ranking those headings lower |
-|---|---|---|
-| Right section first | 10 of 20 | 16 of 20 |
-| Right section in the top 5 | 17 of 20 | 18 of 20 |
-
-Gemini's answers, one run each:
-
-| | Before | After |
-|---|---|---|
-| Cited a right note | 19 of 20 | 18 of 20 |
-| Said the notes don't cover it | 5 of 5 | 5 of 5 |
-| Missing or made-up citations | 0 | 0 |
-
-The answers didn't improve with search. One run can't show whether losing one is
-chance or the change. In both misses after the change, Gemini said the notes
-don't cover something they do. The same 20 questions were used to choose the
-search change, so expect new questions to do somewhat worse.
-
-## Edits
+## Changes to notes
 
 Ask for a change in `ask` ("add a question about heapify to my Heap note"). The
 model can only propose: you see the lines that would change and type `y` or
@@ -81,16 +112,6 @@ or rename notes; undo removes a note only if you approved creating it.
 
 The history is kept beside the index, outside the vault, and is not safe to
 delete if you want to undo. The program never runs git.
-
-`./vaultchat eval --edits` scores the proposals for the requests in
-`eval/edits.json` without saving any.
-
-One run on a copy of my vault got 14 of 15 right: 10 of the 11 requested changes,
-and nothing proposed for all 4 requests that shouldn't change anything. The one
-miss asked for a self-test question the note already had, so it was a badly
-written case. Asking again in `ask` did produce a proposal, which added that
-question a second time. The program now warns above the diff when a change would
-put a line in the note twice.
 
 ## The web page
 
@@ -122,11 +143,6 @@ type. Questions are read aloud only by voices installed on your computer.
 in `inbox/` if you have one. It is written only if you approve it. A saved note
 is searchable like any other, including anything you got wrong in it.
 
-Speech goes to Gemini because Chrome's on-device recognition, tried on the same
-sentences, was faster and private but heard "Memorization" for "Memoization" and
-"The jigstras algorithm" for "Dijkstra's algorithm". Silent recordings are dropped
-before sending, because Gemini made up answers for them.
-
 ## What leaves your computer
 
 `ask`, `serve`, `eval --answers` and `eval --edits` send your questions, note names,
@@ -142,4 +158,84 @@ Folders in `VAULTCHAT_EXCLUDE` are never indexed, so they can't be sent.
 The index is kept in your user config folder (on a
 Mac, `~/Library/Application Support/vaultchat`) and is safe to delete.
 
-Run the tests with `go test -race ./...`.
+## Measured results
+
+### Search and answers
+
+`eval/questions.json` holds questions with the notes that can answer them, and
+some the vault doesn't cover. They are written for one particular vault, so
+write your own for yours.
+
+```sh
+./vaultchat eval             # search only, nothing leaves your computer
+./vaultchat eval --answers   # also asks Gemini every question
+```
+
+Search is scored by where the first section from a right note appears. An answer
+is right if it cites a right note, or says so when the notes don't cover the
+question. Headings in `ignore_sections`, such as self-test questions, never count.
+This doesn't judge the wording of the answer.
+
+These were measured on my own notes (146 of them, 20 questions they cover and 5 they don't),
+when each feature was built. My notes aren't in this repo.
+
+| | Before | After ranking those headings lower |
+|---|---|---|
+| Right section first | 10 of 20 | 16 of 20 |
+| Right section in the top 5 | 17 of 20 | 18 of 20 |
+
+Gemini's answers, one run each:
+
+| | Before | After |
+|---|---|---|
+| Cited a right note | 19 of 20 | 18 of 20 |
+| Said the notes don't cover it | 5 of 5 | 5 of 5 |
+| Missing or made-up citations | 0 | 0 |
+
+The answers didn't improve with search. One run can't show whether losing one is
+chance or the change. In both misses after the change, Gemini said the notes
+don't cover something they do. The same 20 questions were used to choose the
+search change, so expect new questions to do somewhat worse.
+
+### Edits
+
+`./vaultchat eval --edits` scores the proposals for the requests in
+`eval/edits.json` without saving any.
+
+One run on a copy of my vault got 14 of 15 right: 10 of the 11 requested changes,
+and nothing proposed for all 4 requests that shouldn't change anything. The one
+miss asked for a self-test question the note already had, so it was a badly
+written case. Asking again in `ask` did produce a proposal, which added that
+question a second time. The program now warns above the diff when a change would
+put a line in the note twice.
+
+### Speech to text
+
+Five sentences, one speaker, recorded once on each route:
+
+| | Chrome, on the computer | Gemini |
+|---|---|---|
+| "Memoization" | "Memorization" | right |
+| "Dijkstra's algorithm" | "The jigstras algorithm" | right |
+| "O of E log V" | "an o of e log V" | "O(e log v)" |
+| Delay | 0.0 to 0.2 s | 0.9 to 5.1 s |
+| Audio goes to | stays on the computer | Google |
+
+I chose Gemini for the technical words. Silent recordings are dropped before
+sending, because Gemini made up answers for them.
+
+## Limits
+
+- A citation shows the model read that section, not that it understood it.
+  Practice feedback has been wrong while citing correctly.
+- The model's replies vary from run to run, and the scores above are single runs.
+- It can't delete, rename or move notes.
+- Desktop only. Voice needs a browser with a microphone; I tested Chrome.
+- The files in `eval/` name notes in my vault, so they only run there. Use
+  `examples/questions.json` as a pattern for your own.
+
+## Tests
+
+```sh
+go vet ./... && go test -race ./...
+```

@@ -91,7 +91,47 @@ func (s *Server) note(w http.ResponseWriter, r *http.Request) {
 	if tags == nil {
 		tags = []string{}
 	}
-	reply(w, map[string]any{"path": path, "tags": tags, "html": page})
+	reply(w, map[string]any{"path": path, "tags": tags, "html": page, "source": source, "hash": vault.Hash(source)})
+}
+
+// maxNote is the largest note the page can save.
+const maxNote = 4 << 20
+
+// save writes a note the user edited on the page. It goes into the history like
+// an approved change, so it can be undone.
+func (s *Server) save(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Path string `json:"path"`
+		Hash string `json:"hash"`
+		Text string `json:"text"`
+	}
+	if !bodyUpTo(w, r, &in, maxNote) {
+		return
+	}
+	// Only a note the page lists, so nothing excluded or outside the vault.
+	path, err := s.index.Find(in.Path)
+	if err != nil || path != in.Path {
+		fail(w, http.StatusNotFound, errors.New("that note isn't there any more"))
+		return
+	}
+	p, err := s.editor.Rewrite(path, in.Hash, in.Text)
+	if err == nil && p.After != p.Before {
+		_, err = s.editor.Apply(p)
+		if err == nil {
+			s.mu.Lock()
+			s.events = append(s.events, "(I edited "+path+" myself, so read it again before relying on it.)")
+			s.mu.Unlock()
+		}
+	}
+	if err != nil {
+		fail(w, http.StatusConflict, err)
+		return
+	}
+	if err := s.Refresh(); err != nil {
+		fail(w, http.StatusInternalServerError, fmt.Errorf("saved, but the notes couldn't be reread: %w", err))
+		return
+	}
+	reply(w, map[string]any{"saved": true})
 }
 
 type sourceView struct {

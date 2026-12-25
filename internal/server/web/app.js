@@ -41,6 +41,17 @@ async function get(path, body) {
 }
 
 let notes = [], version = 0, current = null;
+let editing = null; // {path, hash, start, box} while a note is being edited
+let opening = 0;    // so a slow reload can't replace a newer view
+
+const unsaved = () => editing !== null && editing.box.value !== editing.start;
+
+// leaveEditor closes the editor, asking first if that would lose typing.
+function leaveEditor() {
+  if (unsaved() && !confirm("Discard your unsaved changes?")) return false;
+  editing = null;
+  return true;
+}
 
 function listNotes() {
   const filter = $("filter").value.toLowerCase();
@@ -65,8 +76,11 @@ function listNotes() {
 
 // openNote shows a note, scrolled to a heading's line or text if given.
 async function openNote(path, line, heading) {
+  if (!leaveEditor()) return;
+  const turn = ++opening;
   try {
     const note = await get("note?path=" + encodeURIComponent(path));
+    if (turn !== opening) return;
     const keep = path === current && !line && !heading ? reader.scrollTop : 0;
     current = note.path;
     const body = el("article");
@@ -74,6 +88,10 @@ async function openNote(path, line, heading) {
     const crumb = el("p", "", "crumb");
     crumb.append(el("span", note.path.replace(/\.md$/, "").split("/").join(" / ")));
     for (const tag of note.tags) crumb.append(el("span", "#" + tag, "tag"));
+    const edit = el("button", "Edit", "edit");
+    edit.type = "button";
+    edit.onclick = () => editNote(note.path);
+    crumb.append(edit);
     reader.replaceChildren(crumb, body);
     reader.scrollTop = keep;
     let target = null;
@@ -85,10 +103,68 @@ async function openNote(path, line, heading) {
       target.classList.add("found");
     }
   } catch (error) {
+    if (turn !== opening) return;
     current = null;
     reader.replaceChildren(el("p", error.message, "warning"));
   }
   listNotes();
+}
+
+// editNote swaps the page for the note's Markdown.
+async function editNote(path) {
+  const turn = ++opening;
+  let note;
+  try {
+    note = await get("note?path=" + encodeURIComponent(path)); // as it is now
+  } catch (error) {
+    if (turn === opening) reader.prepend(el("p", error.message, "warning"));
+    return;
+  }
+  if (turn !== opening) return;
+
+  const form = el("form", "", "editor");
+  const bar = el("div", "", "buttons");
+  const name = el("span", note.path.replace(/\.md$/, "").split("/").join(" / "), "crumb");
+  const cancel = el("button", "Cancel");
+  cancel.type = "button";
+  const save = el("button", "Save", "primary");
+  bar.append(name, cancel, save);
+  const problem = el("p", "", "warning");
+  problem.setAttribute("role", "alert");
+  const box = el("textarea");
+  box.value = note.source;
+  box.setAttribute("aria-label", "Note text");
+  form.append(bar, problem, box);
+  // start is read back from the box, which turns Windows line endings into \n.
+  editing = { path: note.path, hash: note.hash, start: box.value, box };
+
+  cancel.onclick = () => {
+    if (leaveEditor()) openNote(note.path);
+  };
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (save.disabled) return;
+    save.disabled = cancel.disabled = box.readOnly = true;
+    problem.textContent = "";
+    try {
+      if (unsaved()) await get("save", { path: note.path, hash: note.hash, text: box.value });
+      editing = null;
+      await openNote(note.path);
+      if (!$("changes").hidden) showHistory();
+    } catch (error) {
+      problem.textContent = "Not saved: " + error.message + ". Your text is still here.";
+      save.disabled = cancel.disabled = box.readOnly = false;
+    }
+  };
+  box.onkeydown = (event) => {
+    if (event.key === "s" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  };
+  reader.replaceChildren(form);
+  box.focus();
+  box.setSelectionRange(0, 0);
 }
 
 function diffBlock(diff) {
@@ -120,7 +196,8 @@ function proposalCard(p) {
         const done = await get("decide", { id: p.id, approve });
         result.textContent = done.saved ? "Saved. Undo it in the Changes tab." : "Rejected. Nothing was changed.";
         buttons.remove();
-        if (done.saved) await openNote(p.path);
+        // Don't pull the reader away from a note being edited.
+        if (done.saved && !editing) await openNote(p.path);
       } catch (error) {
         result.textContent = error.message;
         result.className = "warning";
@@ -249,7 +326,7 @@ async function poll() {
     if (state.version !== version) {
       version = state.version;
       notes = await get("notes");
-      if (current) await openNote(current);
+      if (current && !editing) await openNote(current);
       else listNotes();
     }
     // While a question is in progress its own reply shows the proposals.
@@ -257,7 +334,8 @@ async function poll() {
       for (const p of state.pending) if (!shown.has(p.id)) log.append(proposalCard(p));
     }
   } catch (error) {
-    reader.replaceChildren(el("p", "Can't reach bonnie: " + error.message, "warning"));
+    // The editor holds typing that mustn't be thrown away.
+    if (!editing) reader.replaceChildren(el("p", "Can't reach bonnie: " + error.message, "warning"));
     version = 0;
   }
   setTimeout(poll, 2000);
@@ -327,6 +405,10 @@ document.querySelector("aside").addEventListener("click", (event) => {
     link.target = "_blank";
     link.rel = "noreferrer";
   }
+});
+
+addEventListener("beforeunload", (event) => {
+  if (unsaved()) event.preventDefault();
 });
 
 poll();

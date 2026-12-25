@@ -131,6 +131,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/window", s.window)
 	api.HandleFunc("GET /api/notes", s.notes)
 	api.HandleFunc("GET /api/note", s.note)
+	api.HandleFunc("POST /api/save", s.save)
 	api.HandleFunc("GET /api/history", s.history)
 	api.HandleFunc("POST /api/chat", s.chat)
 	api.HandleFunc("POST /api/decide", s.decide)
@@ -197,11 +198,16 @@ func fail(w http.ResponseWriter, status int, err error) {
 
 // body reads a small JSON request.
 func body(w http.ResponseWriter, r *http.Request, v any) bool {
+	return bodyUpTo(w, r, v, 64<<10)
+}
+
+// bodyUpTo reads a JSON request of at most limit bytes.
+func bodyUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	if r.Header.Get("Content-Type") != "application/json" {
 		fail(w, http.StatusUnsupportedMediaType, errors.New("send JSON"))
 		return false
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v); err != nil {
 		fail(w, http.StatusBadRequest, fmt.Errorf("read request: %w", err))
 		return false
 	}

@@ -212,3 +212,51 @@ func TestOutsideEditsAreSeen(t *testing.T) {
 		t.Fatal("new note not seen", err)
 	}
 }
+
+func TestHandEdit(t *testing.T) {
+	_, do, root := setup(t, &script{})
+	file := filepath.Join(root, "ds/Tree.md")
+	read := func() string {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	os.WriteFile(file, []byte("# Tree\r\n"), 0o644)
+	save := func(path, was, text string) (int, string) {
+		data, _ := json.Marshal(map[string]string{"path": path, "hash": was, "text": text})
+		return do("POST", "/api/save", string(data))
+	}
+	_, body := do("GET", "/api/note?path=ds/Tree.md", "")
+	var note struct{ Source, Hash string }
+	if err := json.Unmarshal([]byte(body), &note); err != nil || note.Source != "# Tree\r\n" {
+		t.Fatal(err, body)
+	}
+
+	// The page sends \n; the note keeps the line endings it had. A note longer
+	// than the other requests may be is fine.
+	long := strings.Repeat("leaf\n", 20000)
+	if code, body := save("ds/Tree.md", note.Hash, "# Trees\n"+long); code != 200 || read() != "# Trees\r\n"+strings.ReplaceAll(long, "\n", "\r\n") {
+		t.Fatal("save:", code, body)
+	}
+	// The note has moved on, so the old hash writes nothing.
+	saved := read()
+	if code, _ := save("ds/Tree.md", note.Hash, "lost\n"); code != http.StatusConflict || read() != saved {
+		t.Fatal("saved over a newer note:", code)
+	}
+	for _, path := range []string{"private/Diary.md", "../secret.md", "ds/New.md", "Tree"} {
+		if code, _ := save(path, note.Hash, "x"); code != http.StatusNotFound {
+			t.Errorf("%s: got %d", path, code)
+		}
+	}
+
+	_, body = do("GET", "/api/history", "")
+	var changes []struct{ ID, Reason string }
+	if err := json.Unmarshal([]byte(body), &changes); err != nil || len(changes) != 1 || changes[0].Reason != "Edited by hand" {
+		t.Fatal(err, body)
+	}
+	if code, body := do("POST", "/api/undo", `{"id":"`+changes[0].ID+`"}`); code != 200 || read() != "# Tree\r\n" {
+		t.Fatal("undo:", code, body)
+	}
+}

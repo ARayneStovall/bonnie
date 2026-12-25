@@ -156,7 +156,7 @@ note) and asks questions from the notes' `## Questions to test myself` sections.
 The program picks them, so nothing is sent until you answer. Each question gets
 one follow-up, then feedback checked against the note, with citations handled as
 above. Hold the button to talk, then fix the transcript before sending, or just
-type. Questions are read aloud only by voices installed on your computer.
+type. The microphone button in chat works the same way for questions. Questions are read aloud only by voices installed on your computer.
 For a less robotic voice on a Mac, download an English Premium or Enhanced one
 (System Settings → Accessibility → Spoken Content → System voice → Manage
 Voices) and restart Chrome. The page picks it over the default.
@@ -173,7 +173,8 @@ search snippets and the sections or notes the model reads to Google. `ask`, `ser
 them to improve its products and people may review them
 ([terms](https://aistudio.google.com/docs/terms)).
 Interview practice sends your note, the questions and your answers to Google, and
-your recordings if you use the talk button. Recordings aren't saved.
+your recordings if you use the talk button. The chat's microphone button sends
+your recording to Google too. Recordings aren't saved.
 
 Folders in `BONNIE_EXCLUDE` are never indexed, so they can't be sent.
 

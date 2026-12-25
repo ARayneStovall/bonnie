@@ -280,7 +280,9 @@ async function stayOpen() {
 $("ask").addEventListener("submit", async (event) => {
   event.preventDefault();
   const question = $("question").value.trim();
-  if (!question || busy) return;
+  // Not while spoken words are still on their way into the box.
+  if (!question || busy || dictating === $("question")) return;
+  $("question-heard").textContent = "";
   busy = true;
   $("send").disabled = true;
   $("question").value = "";

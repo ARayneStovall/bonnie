@@ -24,8 +24,12 @@
     <div id="log" aria-live="polite"></div>
     <form id="ask">
       <textarea id="question" rows="2" placeholder="Ask about your notes, or ask for a change" aria-label="Question"></textarea>
+      <button id="talk-question" type="button" aria-label="Hold to talk" title="Hold to talk. The recording goes to Google's Gemini.">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
       <button id="send" aria-label="Send">↑</button>
     </form>
+    <p id="question-heard" class="quiet" aria-live="polite"></p>
   </div>
   <div id="practice" hidden>
     <div id="setup">
@@ -50,5 +54,6 @@
 </aside>
 <script src="app.js"></script>
 <script src="practice.js"></script>
+<script src="voice.js"></script>
 </body>
 </html>

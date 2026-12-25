@@ -52,6 +52,10 @@ nav { overflow-y: auto; padding: 1rem 0.75rem; }
 #notes button.current { background: var(--paper); box-shadow: inset 3px 0 var(--accent), 0 1px 3px var(--shade); color: var(--accent); font-weight: 600; }
 .folder { display: flex; align-items: center; gap: 0.5rem; margin: 1.1rem 0.6rem 0.3rem; color: var(--quiet); font: italic 13px var(--serif); }
 .folder::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+#notes .folder button { display: flex; align-items: center; gap: 0.4rem; width: auto; padding: 0; color: inherit; font: inherit; opacity: 1; }
+#notes .folder button::before { content: "▸"; font-style: normal; }
+#notes .folder button[aria-expanded="true"]::before { content: "▾"; }
+#notes .folder button:hover:enabled { background: none; color: var(--accent); }
 
 /* The sheet */
 main {

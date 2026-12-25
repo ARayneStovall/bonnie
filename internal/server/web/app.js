@@ -53,24 +53,54 @@ function leaveEditor() {
   return true;
 }
 
+// Folders the reader has closed, remembered between visits.
+const collapsed = new Set(JSON.parse(localStorage.getItem("collapsed") || "[]"));
+const folderOf = (path) => path.split("/").slice(0, -1).join("/");
+
+function setCollapsed(dir, closed) {
+  if (closed) collapsed.add(dir);
+  else collapsed.delete(dir);
+  localStorage.setItem("collapsed", JSON.stringify([...collapsed]));
+}
+
 function listNotes() {
   const filter = $("filter").value.toLowerCase();
   const list = $("notes");
   list.replaceChildren();
-  let folder = null;
+  const folders = new Map();
   for (const note of notes) {
     if (!note.path.toLowerCase().includes(filter)) continue;
-    const dir = note.path.split("/").slice(0, -1).join("/");
-    if (dir !== folder) {
-      folder = dir;
-      if (dir) list.append(el("li", dir, "folder"));
+    const dir = folderOf(note.path);
+    if (!folders.has(dir)) folders.set(dir, []);
+    folders.get(dir).push(note);
+  }
+  // Sorting puts notes outside any folder first, so none sits under a heading.
+  for (const dir of [...folders.keys()].sort()) {
+    // A filter shows its matches, even ones in closed folders.
+    const open = filter !== "" || !collapsed.has(dir);
+    if (dir) {
+      const heading = el("button", dir);
+      heading.type = "button";
+      heading.setAttribute("aria-expanded", open);
+      heading.disabled = filter !== "";
+      heading.onclick = () => {
+        setCollapsed(dir, open);
+        listNotes();
+        [...list.querySelectorAll(".folder button")].find((b) => b.textContent === dir)?.focus();
+      };
+      const item = el("li", "", "folder");
+      item.append(heading);
+      list.append(item);
     }
-    const button = el("button", note.name, note.path === current ? "current" : "");
-    button.type = "button";
-    button.onclick = () => openNote(note.path);
-    const item = el("li");
-    item.append(button);
-    list.append(item);
+    if (dir && !open) continue;
+    for (const note of folders.get(dir)) {
+      const button = el("button", note.name, note.path === current ? "current" : "");
+      button.type = "button";
+      button.onclick = () => openNote(note.path);
+      const item = el("li");
+      item.append(button);
+      list.append(item);
+    }
   }
 }
 
@@ -82,6 +112,8 @@ async function openNote(path, line, heading) {
     const note = await get("note?path=" + encodeURIComponent(path));
     if (turn !== opening) return;
     const keep = path === current && !line && !heading ? reader.scrollTop : 0;
+    // Going to a different note opens its folder, so it shows in the list.
+    if (note.path !== current) setCollapsed(folderOf(note.path), false);
     current = note.path;
     const body = el("article");
     body.innerHTML = note.html;

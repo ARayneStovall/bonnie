@@ -123,6 +123,8 @@ aside { display: flex; flex-direction: column; }
 }
 #ask:focus-within { outline: 2px solid var(--accent); }
 #question { flex: 1; min-width: 0; border: 0; background: none; outline: 0; resize: none; padding: 0.2rem 0; max-height: 10rem; field-sizing: content; }
+#talk-question { flex: none; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+#question-heard { margin: -0.6rem 1.6rem 0.8rem 1.1rem; font-size: 13px; }
 #send { flex: none; width: 36px; height: 36px; padding: 0; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-size: 17px; }
 
 #setup, #reply { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.9rem; margin: 0.9rem 1rem 0 0.5rem; }
@@ -131,9 +133,9 @@ aside { display: flex; flex-direction: column; }
 #answer { width: 100%; resize: vertical; border-radius: 8px; padding: 0.5rem 0.7rem; }
 #reply .buttons button { flex: 1; }
 #heard { margin: 0; }
-#heard:empty { display: none; }
-#talk { touch-action: none; user-select: none; }
-#talk.recording { background: var(--removed); border-color: var(--warn); }
+#heard:empty, #question-heard:empty { display: none; }
+#talk, #talk-question { touch-action: none; user-select: none; }
+#talk.recording, #talk-question.recording { background: var(--removed); border-color: var(--warn); }
 
 @media (max-width: 60rem) {
   body { grid-template-columns: 12rem minmax(0, 1fr); grid-template-rows: 55% 45%; }

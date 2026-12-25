@@ -144,6 +144,11 @@ Citations open the section they came from. Each proposed change has its diff,
 with Approve and Reject, and Changes lists what you approved, with Undo. Saves
 made in Obsidian show up within a few seconds.
 
+**Edit** on a note opens its Markdown to change by hand; Save or ⌘S writes it.
+A hand edit is listed in Changes and can be undone like any other. If the note
+changed on disk while you were editing, nothing is saved and your text stays on
+screen.
+
 Because the page can write to your notes, it listens only on `127.0.0.1`,
 refuses requests from other sites, and needs the secret in the printed address,
 which changes on every run. Raw HTML in notes is left out and images are not

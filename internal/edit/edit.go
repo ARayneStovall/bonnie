@@ -34,6 +34,25 @@ func (e Editor) Source(notePath string) (string, error) {
 	return vault.ReadNote(e.Root, notePath, e.Exclude)
 }
 
+// Rewrite makes a proposal from the user's own edit of a whole note. was is the
+// hash of the text they started from, so a save made since then in another app
+// is never written over. The text is theirs, so frontmatter isn't checked.
+func (e Editor) Rewrite(notePath, was, text string) (Proposal, error) {
+	var none Proposal
+	now, err := e.Source(notePath)
+	switch {
+	case errors.Is(err, fs.ErrNotExist) || (err == nil && vault.Hash(now) != was):
+		return none, fmt.Errorf("%w: %s", vault.ErrChanged, notePath)
+	case err != nil:
+		return none, err
+	case !utf8.ValidString(now):
+		return none, errors.New("the note isn't UTF-8 text, so saving it here could damage it")
+	case !utf8.ValidString(text) || strings.ContainsRune(text, 0):
+		return none, errors.New("the text has bytes that don't belong in a note")
+	}
+	return Proposal{Path: notePath, Before: now, After: lineEndings(now, text), Reasons: []string{"Edited by hand"}}, nil
+}
+
 // maxStyle limits how much of the vault's writing rules is sent to the model.
 const maxStyle = 8000
 

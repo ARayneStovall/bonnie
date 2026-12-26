@@ -141,3 +141,42 @@ func TestMissedQuestionsComeBack(t *testing.T) {
 		t.Fatal("answer:", body)
 	}
 }
+
+func TestAddQuestionAfterAMiss(t *testing.T) {
+	model := script{
+		{Text: "NONE"}, {Text: "Noted [S1].\nVERDICT: missed"},
+		{Text: "QUESTION: Which item leaves first?\nQUOTE: First in, first out."},
+	}
+	s, do, root := setup(t, &model)
+	file := filepath.Join(root, "ds/Queue.md")
+	text := "# Queue\n\n## Order\nFirst in, first out.\n\n## Questions to test myself\n\n1. What order?\n"
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	add := func() (int, string) { return do("POST", "/api/practice/add-question", `{}`) }
+	if code, _ := add(); code != http.StatusConflict {
+		t.Error("added with nothing missed:", code)
+	}
+	do("POST", "/api/practice/next", `{"topic":"ds/Queue.md"}`)
+	if _, body := do("POST", "/api/practice/answer", `{"text":"no idea"}`); !strings.Contains(body, `"canAdd":true`) {
+		t.Fatal("answer:", body)
+	}
+	if code, body := add(); code != http.StatusOK || !strings.Contains(body, "Which item leaves first?") {
+		t.Fatal("add:", code, body)
+	}
+	if now, _ := os.ReadFile(file); string(now) != text {
+		t.Fatal("written before approval")
+	}
+	if code, _ := add(); code != http.StatusConflict {
+		t.Error("added twice:", code)
+	}
+	if code, body := do("POST", "/api/decide", `{"id":"1","approve":true}`); code != http.StatusOK {
+		t.Fatal("approve:", code, body)
+	}
+	if now, _ := os.ReadFile(file); string(now) != text+"2. Which item leaves first?\n" {
+		t.Fatalf("note: %q", now)
+	}
+}

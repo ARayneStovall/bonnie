@@ -121,6 +121,7 @@ $("reply").addEventListener("submit", (event) => {
     addAnswer(box, result.feedback);
     if (result.againIn) note("I'll ask this again " + (result.againIn === 1 ? "tomorrow." : "in " + result.againIn + " days."));
     if (result.notKept) note("That result couldn't be saved: " + result.notKept, "warning");
+    if (result.canAdd) offerQuestion();
     box.scrollIntoView({ block: "start" });
     $("reply").hidden = true;
     listTopics(); // the number due may have changed
@@ -129,6 +130,30 @@ $("reply").addEventListener("submit", (event) => {
     $("save").hidden = false;
   });
 });
+
+// offerQuestion shows a button that asks for a self-test question about what
+// was just missed. It comes back as a change to approve.
+function offerQuestion() {
+  const button = el("button", "Add a question about what I missed");
+  button.type = "button";
+  button.onclick = () => {
+    if (working) return;
+    step(async () => {
+      busy = true; // so the two-second check doesn't show the card in the chat too
+      try {
+        const result = await get("practice/add-question", {});
+        button.remove();
+        if (result.none) return note("I couldn't find a new question the note answers, so nothing is proposed.");
+        const card = proposalCard(result.proposal);
+        drill.append(card);
+        card.scrollIntoView({ block: "start" });
+      } finally {
+        busy = false;
+      }
+    });
+  };
+  drill.append(button);
+}
 
 $("save").onclick = () => step(async () => {
   busy = true; // so the two-second check doesn't show the card in the chat too

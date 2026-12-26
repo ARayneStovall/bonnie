@@ -152,6 +152,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/practice/topics", s.topics)
 	api.HandleFunc("POST /api/practice/next", s.nextQuestion)
 	api.HandleFunc("POST /api/practice/answer", s.practiceAnswer)
+	api.HandleFunc("POST /api/practice/add-question", s.addQuestion)
 	api.HandleFunc("POST /api/practice/save", s.savePractice)
 
 	static := http.FileServerFS(files)

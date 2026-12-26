@@ -136,8 +136,8 @@ func (s *Server) nextQuestion(w http.ResponseWriter, r *http.Request) {
 	reply(w, map[string]any{"html": page, "note": q.Name})
 }
 
-// practiceAnswer takes an answer. The first gets a follow-up question, and the
-// answer to that gets feedback. If the model fails, nothing moves on, so the
+// practiceAnswer takes an answer. The first usually gets a follow-up question,
+// and the answer to that gets feedback. If the model fails, nothing moves on, so the
 // same answer can be sent again.
 func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -162,25 +162,28 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	round := []chat.Exchange{{Question: d.current.Text, Answer: text}}
 	if len(d.round) == 0 {
 		follow, err := chat.FollowUp(r.Context(), s.model, s.index, *d.current, text)
 		if err != nil {
 			fail(w, http.StatusBadGateway, err)
 			return
 		}
-		d.round = []chat.Exchange{{Question: d.current.Text, Answer: text}}
-		d.follow = follow
-		page, err := markdown(follow, s.resolve, 0, 0)
-		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
+		if follow != "" { // with nothing to follow up, go straight to feedback
+			page, err := markdown(follow, s.resolve, 0, 0)
+			if err != nil {
+				fail(w, http.StatusInternalServerError, err)
+				return
+			}
+			d.round, d.follow = round, follow
+			reply(w, map[string]any{"followUp": page})
 			return
 		}
-		reply(w, map[string]any{"followUp": page})
-		return
+	} else {
+		round = append(slices.Clip(d.round), chat.Exchange{Question: d.follow, Answer: text})
 	}
 
-	round := append(slices.Clip(d.round), chat.Exchange{Question: d.follow, Answer: text})
-	feedback, err := chat.Feedback(r.Context(), s.model, s.index, d.current.Path, round)
+	feedback, _, err := chat.Feedback(r.Context(), s.model, s.index, d.current.Path, round)
 	if err != nil {
 		fail(w, http.StatusBadGateway, err)
 		return

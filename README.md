@@ -162,9 +162,13 @@ loaded, so nothing in a note or an answer can run code or fetch from the web.
 
 The **Practice** tab on the web page takes a topic (everything, a folder or one
 note) and asks questions from the notes' `## Questions to test myself` sections.
-The program picks them, so nothing is sent until you answer. Each question gets
-one follow-up, then feedback checked against the note, with citations handled as
-above. Hold the button to talk, then fix the transcript before sending, or just
+The program picks them, so nothing is sent until you answer. A question gets at
+most one follow-up, then feedback checked against the note, with citations
+handled as above. The follow-up must come with a sentence from the note that
+answers it: the program checks the sentence is there, and goes straight to
+feedback if it isn't. It can't check that the sentence really answers it. The
+first answer is marked right, partial or missed on its own, so a weak follow-up
+doesn't lower it. Hold the button to talk, then fix the transcript before sending, or just
 type. The microphone button in chat works the same way for questions. Questions are read aloud only by voices installed on your computer.
 For a less robotic voice on a Mac, download an English Premium or Enhanced one
 (System Settings → Accessibility → Spoken Content → System voice → Manage
@@ -174,9 +178,19 @@ Voices) and restart Chrome. The page picks it over the default.
 in `inbox/` if you have one. It is written only if you approve it. A saved note
 is searchable like any other, including anything you got wrong in it.
 
+`bonnie eval --practice` scores those marks on fixed first answers, giving every
+follow-up "I'm not sure." On the sample notes:
+
+```sh
+./bonnie eval --practice --vault examples/notes examples/practice.json
+```
+
+One run got 13 of 14 verdicts right. The miss marked a wrong answer partial. It
+judges only the verdict, not the wording of the follow-up or the feedback.
+
 ## What leaves your computer
 
-`ask`, `serve`, `eval --answers` and `eval --edits` send your questions, note names,
+`ask`, `serve` and `eval` with `--answers`, `--edits` or `--practice` send your questions, note names,
 search snippets and the sections or notes the model reads to Google. `ask`, `serve` and
 `eval --edits` also send the vault's `CLAUDE.md`, if it has one, as writing rules. On Gemini's free tier, Google may use
 them to improve its products and people may review them

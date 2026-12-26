@@ -38,6 +38,8 @@ const usage = `Usage:
                                     --answers also scores answers, through Gemini
                                     --edits scores proposed changes (eval/edits.json) instead,
                                     through Gemini, without saving any
+                                    --practice scores practice feedback
+                                    (eval/practice.json), through Gemini
                                     --pause 10s is the wait between Gemini questions
 
 Options for all of them:
@@ -45,7 +47,7 @@ Options for all of them:
   --exclude <list>   folders or files to leave out, separated by commas
                      (or set BONNIE_EXCLUDE; default "CLAUDE.md,templates")
 
-ask, serve, eval --answers and eval --edits need GEMINI_API_KEY. BONNIE_MODEL picks another Gemini model.
+ask, serve and eval with --answers, --edits or --practice need GEMINI_API_KEY. BONNIE_MODEL picks another Gemini model.
 BONNIE_DEMOTE lists headings to rank lower in search, separated by commas.
 Settings can also go in a file called .env in the current folder.
 `
@@ -100,7 +102,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	fs.SetOutput(io.Discard) // errors are returned, and printed once by main
 	root := fs.String("vault", os.Getenv("BONNIE_VAULT"), "")
 	exclude := fs.String("exclude", envOr("BONNIE_EXCLUDE", "CLAUDE.md,templates"), "")
-	var gaps, answers, edits *bool
+	var gaps, answers, edits, practice *bool
 	var limit, port *int
 	var pause *time.Duration
 	switch cmd {
@@ -113,6 +115,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	case "eval":
 		answers = fs.Bool("answers", false, "")
 		edits = fs.Bool("edits", false, "")
+		practice = fs.Bool("practice", false, "")
 		pause = fs.Duration("pause", 10*time.Second, "")
 	}
 	if err := fs.Parse(args); err != nil {
@@ -178,8 +181,19 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		}
 		return s.loop(ctx)
 	case "eval":
-		if *edits && *answers {
-			return errors.New("run --answers and --edits separately")
+		if *edits && *answers || *practice && (*edits || *answers) {
+			return errors.New("run --answers, --edits and --practice separately")
+		}
+		if *practice {
+			file := filepath.Join("eval", "practice.json")
+			if fs.NArg() > 0 {
+				file = fs.Arg(0)
+			}
+			cases, err := eval.LoadPractice(file, ix)
+			if err != nil {
+				return err
+			}
+			return evalPractice(ctx, out, ix, cases, *pause)
 		}
 		if *edits {
 			file := filepath.Join("eval", "edits.json")

@@ -123,6 +123,44 @@ func evalEdits(ctx context.Context, out io.Writer, ix *index.Index, editor edit.
 	return err
 }
 
+func evalPractice(ctx context.Context, out io.Writer, ix *index.Index, cases []eval.PracticeCase, pause time.Duration) error {
+	model, err := newModel(ctx)
+	if err != nil {
+		return err
+	}
+	right, scored, asked, unverified := 0, 0, 0, 0
+	fmt.Fprintln(out, "Verdicts on first answers:")
+	err = eval.Practice(ctx, model, ix, cases, pause, func(r eval.Coached) {
+		if r.Err != nil {
+			fmt.Fprintf(out, "  error  %s: %s\n         %v\n", r.Case.Question, r.Case.Answer, r.Err)
+			return
+		}
+		scored++
+		mark := "WRONG"
+		if r.Verdict == r.Case.Verdict {
+			right++
+			mark = "ok"
+		}
+		fmt.Fprintf(out, "  %-5s  %s\n         answer: %s\n", mark, r.Case.Question, r.Case.Answer)
+		if mark != "ok" {
+			fmt.Fprintf(out, "         said %q, want %q\n", r.Verdict, r.Case.Verdict)
+		}
+		if r.FollowUp != "" {
+			asked++
+			fmt.Fprintf(out, "         follow-up: %s\n", edit.Visible(r.FollowUp))
+		}
+		if r.Unverified {
+			unverified++
+		}
+	})
+	fmt.Fprintf(out, "\nPractice: right verdict %s, follow-up asked %s, unverified %d\n",
+		share(right, scored), share(asked, scored), unverified)
+	if scored < len(cases) && err == nil {
+		err = fmt.Errorf("%d answers got no feedback, so this score is incomplete", len(cases)-scored)
+	}
+	return err
+}
+
 func share(n, of int) string {
 	if of == 0 {
 		return "0 of 0"

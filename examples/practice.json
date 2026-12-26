@@ -1,0 +1,88 @@
+{
+  "practice": [
+    {
+      "note": "data-structures/Heap.md",
+      "question": "Why is heapify O(n) when a single push is O(log n)?",
+      "answer": "Most items are near the bottom of the tree, so they only move down a little.",
+      "verdict": "right"
+    },
+    {
+      "note": "data-structures/Heap.md",
+      "question": "Why is heapify O(n) when a single push is O(log n)?",
+      "answer": "It's faster because it's done all at once.",
+      "verdict": "missed"
+    },
+    {
+      "note": "data-structures/Heap.md",
+      "question": "When would you choose a heap over sorting the whole list?",
+      "answer": "When new items keep arriving and I keep needing the smallest one. If I only need to sort once, I'd just sort.",
+      "verdict": "right"
+    },
+    {
+      "note": "data-structures/Heap.md",
+      "question": "When would you choose a heap over sorting the whole list?",
+      "answer": "A heap is a binary tree stored in an array.",
+      "verdict": "missed"
+    },
+    {
+      "note": "data-structures/Hash Table.md",
+      "question": "Why is a lookup O(1) on average but O(n) in the worst case?",
+      "answer": "The hash usually takes you straight to the right bucket, but if lots of keys collide you have to go through many of them.",
+      "verdict": "right"
+    },
+    {
+      "note": "data-structures/Hash Table.md",
+      "question": "What are two ways to handle a collision?",
+      "answer": "You can chain them in a list in the bucket.",
+      "verdict": "partial"
+    },
+    {
+      "note": "data-structures/Hash Table.md",
+      "question": "What are two ways to handle a collision?",
+      "answer": "Keep a little list in each bucket, or put the second key in a different free bucket.",
+      "verdict": "right"
+    },
+    {
+      "note": "data-structures/LRU Cache.md",
+      "question": "Why does it need both a hash table and a linked list?",
+      "answer": "The hash table finds an item's node in constant time and the linked list keeps them in order of use, so you know which to remove.",
+      "verdict": "right"
+    },
+    {
+      "note": "data-structures/LRU Cache.md",
+      "question": "Why does it need both a hash table and a linked list?",
+      "answer": "The hash table makes finding things fast.",
+      "verdict": "partial"
+    },
+    {
+      "note": "algorithms/Binary Search.md",
+      "question": "What has to be true of the list for binary search to work?",
+      "answer": "The list has to be sorted.",
+      "verdict": "right"
+    },
+    {
+      "note": "algorithms/Dijkstra's Algorithm.md",
+      "question": "Why can a negative edge give a wrong answer?",
+      "answer": "A point that was already settled could later be reached more cheaply through the negative edge.",
+      "verdict": "right"
+    },
+    {
+      "note": "algorithms/Dijkstra's Algorithm.md",
+      "question": "Why can a negative edge give a wrong answer?",
+      "answer": "I don't know.",
+      "verdict": "missed"
+    },
+    {
+      "note": "algorithms/Dynamic Programming.md",
+      "question": "What is the difference between memoization and tabulation?",
+      "answer": "Memoization recurses and saves each result, and tabulation fills a table from the smallest case up.",
+      "verdict": "right"
+    },
+    {
+      "note": "algorithms/Dynamic Programming.md",
+      "question": "What is the difference between memoization and tabulation?",
+      "answer": "Memoization saves results.",
+      "verdict": "partial"
+    }
+  ]
+}

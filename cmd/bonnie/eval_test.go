@@ -75,3 +75,39 @@ func TestEval(t *testing.T) {
 		}
 	}
 }
+
+func TestEvalPractice(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("BONNIE_DATA", t.TempDir())
+	t.Setenv("BONNIE_VAULT", root)
+	write := func(name, text string) string {
+		file := filepath.Join(root, name)
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	write("Heap.md", "# Heap\nThe smallest item is first.\n## Questions to test myself\n1. What is first?")
+	one := `{"note": "Heap.md", "question": "What is first?", "answer": "the smallest", "verdict": "right"}`
+	file := write("p.json", `{"practice": [`+one+`,`+one+`]}`)
+
+	old := newModel
+	t.Cleanup(func() { newModel = old })
+	newModel = func(context.Context) (chat.Model, error) {
+		return &scripted{[]chat.Reply{
+			{Text: "QUESTION: Which end?\nQUOTE: The smallest item is first."}, {Text: "Yes [S1].\nVERDICT: right"},
+			{Text: "NONE"}, {Text: "No [S1].\nVERDICT: missed"},
+		}}, nil
+	}
+	var out bytes.Buffer
+	err := run(context.Background(), []string{"eval", "--practice", "--pause", "0s", file}, nil, &out)
+	got := out.String()
+	if err != nil || !strings.Contains(got, "right verdict 1 of 2 (50%), follow-up asked 1 of 2 (50%), unverified 0") || !strings.Contains(got, `said "missed", want "right"`) {
+		t.Errorf("err %v, printed:\n%s", err, got)
+	}
+
+	bad := write("bad.json", `{"practice": [{"note": "Heap.md", "question": "Gone?", "answer": "x", "verdict": "right"}]}`)
+	if err := run(context.Background(), []string{"eval", "--practice", bad}, nil, &out); err == nil {
+		t.Error("a question the note lacks should fail")
+	}
+}

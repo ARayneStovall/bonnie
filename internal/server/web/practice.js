@@ -6,9 +6,11 @@
 const drill = $("drill"), answerBox = $("answer");
 let working = false; // a request or a recording is in progress
 let finished = 0;
+let hintsLeft = true; // for the question now waiting
 
 function controls() {
-  for (const id of ["next", "submit", "save", "topic"]) $(id).disabled = working;
+  for (const id of ["next", "submit", "save", "topic", "dunno"]) $(id).disabled = working;
+  $("hint").disabled = working || !hintsLeft;
   // The talk button stays usable while it is being held.
   $("talk").disabled = working && dictating !== answerBox;
 }
@@ -96,30 +98,52 @@ $("next").onclick = () => step(async () => {
     const when = new Date(year, month - 1, day).toLocaleDateString(undefined, { month: "short", day: "numeric" });
     label += (question.again.verdict === "partial" ? " · partly right on " : " · missed on ") + when;
   }
+  hintsLeft = true;
   asked(label, question.html);
 });
 
 $("reply").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = answerBox.value.trim();
-  if (!text || working) return;
+  if (text) send({ text }, text);
+});
+
+$("dunno").onclick = () => send({ unknown: true }, "I don't know.");
+
+$("hint").onclick = () => {
+  if (working) return;
   speechSynthesis.cancel();
   step(async () => {
-    const mine = note(text, "question");
+    const result = await get("practice/hint", {});
+    hintsLeft = !result.none && result.more;
+    if (result.none) return note("I couldn't find a hint in this note.");
+    asked("Hint", result.hint);
+  });
+};
+
+// send gives an answer, or says there isn't one. shown is what appears as said.
+function send(request, shown) {
+  if (working) return;
+  speechSynthesis.cancel();
+  step(async () => {
+    const mine = note(shown, "question");
     let result;
     try {
-      result = await get("practice/answer", { text });
+      result = await get("practice/answer", request);
     } catch (error) {
       mine.remove(); // the answer is still in the box, to send again
       throw error;
     }
     answerBox.value = "";
     $("heard").textContent = "";
-    if (result.followUp) return asked("Follow-up", result.followUp);
+    if (result.followUp) {
+      hintsLeft = true;
+      return asked("Follow-up", result.followUp);
+    }
     const box = el("div", "", "answer");
     drill.append(box);
     addAnswer(box, result.feedback);
-    if (result.againIn) note("I'll ask this again " + (result.againIn === 1 ? "tomorrow." : "in " + result.againIn + " days."));
+    if (result.againIn) note("I'll ask this again " + (result.againIn === 1 ? "tomorrow" : "in " + result.againIn + " days") + (result.hinted ? ", since you had a hint." : "."));
     if (result.notKept) note("That result couldn't be saved: " + result.notKept, "warning");
     if (result.canAdd) offerQuestion();
     box.scrollIntoView({ block: "start" });
@@ -129,7 +153,7 @@ $("reply").addEventListener("submit", (event) => {
     finished++;
     $("save").hidden = false;
   });
-});
+}
 
 // offerQuestion shows a button that asks for a self-test question about what
 // was just missed. It comes back as a change to approve.

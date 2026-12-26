@@ -89,6 +89,7 @@ const coachSystem = `You give feedback on an interview practice answer, checking
 - Judge the first answer on its own, as an answer to the first question at the depth the note gives. If it gives the note's reason or facts, in any words, it is right. Never mark it down for detail the note doesn't have.
 - Say what was right in it, then what was wrong or missing, if anything.
 - If there is a follow-up, then say how that answer did. It goes further, so it never changes the judgement of the first answer.
+- If an answer is that they don't know, give the answer to that question from the note.
 - End with one thing to practise, taken from the note.
 - Be direct, brief and use plain words. Speak to the person as "you".
 - Cite every claim about the subject with the ID of the section it came from, in square brackets: [S3], or [S3, S7] for two. Cite only sections that support the claim.
@@ -139,6 +140,7 @@ func (c *Conversation) material(path string) (string, error) {
 
 var (
 	followRE  = regexp.MustCompile(`(?s)QUESTION:[ \t]*(.+?)\s*\n[ \t*]*QUOTE:[ \t]*(.+)`)
+	hintRE    = regexp.MustCompile(`(?s)HINT:[ \t]*(.+?)\s*\n[ \t*]*QUOTE:[ \t]*(.+)`)
 	verdictRE = regexp.MustCompile(`(?im)^[ \t*_]*VERDICT[ \t*_]*:[ \t*_]*(right|partial|missed)\b.*$`)
 	linkRE    = regexp.MustCompile(`\[\[(?:[^\]|]*\|)?([^\]]*)\]\]`)
 )

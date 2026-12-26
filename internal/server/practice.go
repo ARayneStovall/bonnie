@@ -25,7 +25,15 @@ type drill struct {
 	asked   map[chat.Question]bool
 	done    []practised
 	missed  *practised // the last round, while a question can be added for it
+	hints   []string   // given for the question now waiting
+	hinted  bool       // the first question had a hint
 }
+
+// maxHints is how many hints one question gets.
+const maxHints = 2
+
+// unknown is recorded as the answer when the person says they don't know.
+const unknown = "I don't know."
 
 type practised struct {
 	question chat.Question
@@ -167,6 +175,7 @@ func (s *Server) nextQuestion(w http.ResponseWriter, r *http.Request) {
 	s.drill.asked[q] = true
 	s.drill.current, s.drill.round, s.drill.follow = &q, nil, ""
 	s.drill.missed = nil
+	s.drill.hints, s.drill.hinted = nil, false
 
 	page, err := markdown(q.Text, s.resolve, 0, 0)
 	if err != nil {
@@ -180,17 +189,67 @@ func (s *Server) nextQuestion(w http.ResponseWriter, r *http.Request) {
 	reply(w, out)
 }
 
+// hint nudges toward the answer of the question now waiting.
+func (s *Server) hint(w http.ResponseWriter, r *http.Request) {
+	var in struct{}
+	if !body(w, r, &in) {
+		return
+	}
+	if !s.practiceMu.TryLock() {
+		fail(w, http.StatusConflict, errors.New("still working on the last answer"))
+		return
+	}
+	defer s.practiceMu.Unlock()
+	d := &s.drill
+	if d.current == nil {
+		fail(w, http.StatusConflict, errors.New("get a question first"))
+		return
+	}
+	if len(d.hints) >= maxHints {
+		reply(w, map[string]any{"none": true})
+		return
+	}
+	question := d.current.Text
+	if len(d.round) > 0 {
+		question = d.follow
+	}
+	hint, err := chat.Hint(r.Context(), s.model, s.index, d.current.Path, question, d.hints)
+	if err != nil {
+		fail(w, http.StatusBadGateway, err)
+		return
+	}
+	if hint == "" {
+		reply(w, map[string]any{"none": true})
+		return
+	}
+	page, err := markdown(hint, s.resolve, 0, 0)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	d.hints = append(d.hints, hint)
+	if len(d.round) == 0 {
+		d.hinted = true
+	}
+	reply(w, map[string]any{"hint": page, "more": len(d.hints) < maxHints})
+}
+
 // practiceAnswer takes an answer. The first usually gets a follow-up question,
-// and the answer to that gets feedback. If the model fails, nothing moves on, so the
-// same answer can be sent again.
+// and the answer to that gets feedback. Saying they don't know the first question
+// shows the answer instead. If the model fails, nothing moves on, so the same
+// answer can be sent again.
 func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Text string `json:"text"`
+		Text    string `json:"text"`
+		Unknown bool   `json:"unknown"`
 	}
 	if !body(w, r, &in) {
 		return
 	}
 	text := strings.TrimSpace(in.Text)
+	if in.Unknown {
+		text = unknown
+	}
 	if text == "" {
 		fail(w, http.StatusBadRequest, errors.New("say or type an answer first"))
 		return
@@ -207,7 +266,8 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	round := []chat.Exchange{{Question: d.current.Text, Answer: text}}
-	if len(d.round) == 0 {
+	gaveUp := in.Unknown && len(d.round) == 0 // there is no answer to judge
+	if len(d.round) == 0 && !gaveUp {
 		follow, err := chat.FollowUp(r.Context(), s.model, s.index, *d.current, text)
 		if err != nil {
 			fail(w, http.StatusBadGateway, err)
@@ -223,11 +283,19 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 			reply(w, map[string]any{"followUp": page})
 			return
 		}
-	} else {
+	} else if len(d.round) > 0 {
 		round = append(slices.Clip(d.round), chat.Exchange{Question: d.follow, Answer: text})
 	}
 
-	feedback, verdict, err := chat.Feedback(r.Context(), s.model, s.index, d.current.Path, round)
+	var feedback chat.Answer
+	var verdict string
+	var err error
+	if gaveUp {
+		feedback, err = chat.Reveal(r.Context(), s.model, s.index, d.current.Path, d.current.Text)
+		verdict = chat.Missed
+	} else {
+		feedback, verdict, err = chat.Feedback(r.Context(), s.model, s.index, d.current.Path, round)
+	}
 	if err != nil {
 		fail(w, http.StatusBadGateway, err)
 		return
@@ -240,7 +308,12 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 	result := map[string]any{"feedback": out}
 	if verdict != "" {
 		// The feedback is worth showing even if it can't be remembered.
-		days, err := s.record(*d.current, verdict)
+		kept := verdict
+		if d.hinted && kept == chat.Right {
+			kept = chat.Partial // right with help hasn't stuck yet
+			result["hinted"] = true
+		}
+		days, err := s.record(*d.current, kept)
 		switch {
 		case err != nil:
 			result["notKept"] = err.Error()
@@ -249,7 +322,7 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.done = append(d.done, practised{*d.current, round, feedback})
-	if verdict == chat.Partial || verdict == chat.Missed {
+	if !gaveUp && (verdict == chat.Partial || verdict == chat.Missed) {
 		d.missed = &d.done[len(d.done)-1]
 		result["canAdd"] = true
 	}

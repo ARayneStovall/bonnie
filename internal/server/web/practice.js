@@ -7,6 +7,7 @@ const drill = $("drill"), answerBox = $("answer");
 let working = false; // a request or a recording is in progress
 let finished = 0;
 let hintsLeft = true; // for the question now waiting
+let covered = null; // the answer hidden while it is said back
 
 function controls() {
   for (const id of ["next", "submit", "save", "topic", "dunno"]) $(id).disabled = working;
@@ -88,6 +89,8 @@ async function step(work) {
 $("next").onclick = () => step(async () => {
   const question = await get("practice/next", { topic: $("topic").value });
   drill.replaceChildren();
+  covered = null;
+  $("help").hidden = false;
   answerBox.value = "";
   $("heard").textContent = "";
   $("reply").hidden = false;
@@ -106,6 +109,14 @@ $("reply").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = answerBox.value.trim();
   if (text) send({ text }, text);
+});
+
+// Enter sends, as in chat.
+answerBox.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $("reply").requestSubmit();
+  }
 });
 
 $("dunno").onclick = () => send({ unknown: true }, "I don't know.");
@@ -143,8 +154,16 @@ function send(request, shown) {
     const box = el("div", "", "answer");
     drill.append(box);
     addAnswer(box, result.feedback);
+    if (result.retried) {
+      if (covered) covered.hidden = false;
+      covered = null;
+      box.scrollIntoView({ block: "start" });
+      $("reply").hidden = true;
+      return;
+    }
     if (result.againIn) note("I'll ask this again " + (result.againIn === 1 ? "tomorrow" : "in " + result.againIn + " days") + (result.hinted ? ", since you had a hint." : "."));
     if (result.notKept) note("That result couldn't be saved: " + result.notKept, "warning");
+    if (result.canRetry) offerRetry(box);
     if (result.canAdd) offerQuestion();
     box.scrollIntoView({ block: "start" });
     $("reply").hidden = true;
@@ -153,6 +172,28 @@ function send(request, shown) {
     finished++;
     $("save").hidden = false;
   });
+}
+
+// offerRetry shows a button that asks the same question again, with the
+// feedback hidden so it has to come from memory.
+function offerRetry(feedback) {
+  const button = el("button", "Say it back");
+  button.type = "button";
+  button.onclick = () => {
+    if (working) return;
+    speechSynthesis.cancel();
+    step(async () => {
+      const question = await get("practice/retry", {});
+      button.remove();
+      covered = feedback;
+      feedback.hidden = true;
+      $("help").hidden = true;
+      $("reply").hidden = false;
+      asked("In your own words", question.html);
+      answerBox.focus();
+    });
+  };
+  drill.append(button);
 }
 
 // offerQuestion shows a button that asks for a self-test question about what

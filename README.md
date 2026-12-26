@@ -221,7 +221,13 @@ note backs it up. A right answer after a hint is still asked again the next day.
 **I don't know** shows the answer from your note, with citations, and counts the
 question as missed. On a follow-up it goes straight to feedback.
 
-**Save practice as a note** proposes a note of your answers and the feedback,
+After **I don't know**, or a partial or missed answer, **Say it back** asks the
+question again with the feedback hidden. You get feedback on the new answer, but
+it doesn't change when the question comes back. Enter sends an answer, and
+Shift+Enter starts a new line.
+
+**Save practice as a note** proposes a note of the answers and feedback since
+the last one you saved (not what you said back),
 in `inbox/` if you have one. It is written only if you approve it. A saved note
 is searchable like any other, including anything you got wrong in it.
 

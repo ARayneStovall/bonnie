@@ -283,6 +283,11 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tell("(I approved your proposed change to %s, and it is saved.)")
+	s.mu.Lock()
+	if in.ID == s.saveID {
+		s.saved = s.saving
+	}
+	s.mu.Unlock()
 	if err := s.Refresh(); err != nil {
 		fail(w, http.StatusInternalServerError, fmt.Errorf("saved, but the notes couldn't be reread: %w", err))
 		return

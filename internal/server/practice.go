@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ARayneStovall/bonnie/internal/chat"
 	"github.com/ARayneStovall/bonnie/internal/edit"
@@ -19,14 +18,16 @@ import (
 
 // drill is one sitting of interview practice.
 type drill struct {
-	current *chat.Question
-	round   []chat.Exchange // the current question's exchanges so far
-	follow  string          // the follow-up waiting for an answer
-	asked   map[chat.Question]bool
-	done    []practised
-	missed  *practised // the last round, while a question can be added for it
-	hints   []string   // given for the question now waiting
-	hinted  bool       // the first question had a hint
+	current  *chat.Question
+	round    []chat.Exchange // the current question's exchanges so far
+	follow   string          // the follow-up waiting for an answer
+	asked    map[chat.Question]bool
+	done     []practised
+	missed   *practised     // the last round, while a question can be added for it
+	hints    []string       // given for the question now waiting
+	hinted   bool           // the first question had a hint
+	last     *chat.Question // the question just answered badly, to try again
+	retrying bool           // the question now waiting is that second try
 }
 
 // maxHints is how many hints one question gets.
@@ -176,6 +177,7 @@ func (s *Server) nextQuestion(w http.ResponseWriter, r *http.Request) {
 	s.drill.current, s.drill.round, s.drill.follow = &q, nil, ""
 	s.drill.missed = nil
 	s.drill.hints, s.drill.hinted = nil, false
+	s.drill.last, s.drill.retrying = nil, false
 
 	page, err := markdown(q.Text, s.resolve, 0, 0)
 	if err != nil {
@@ -234,6 +236,33 @@ func (s *Server) hint(w http.ResponseWriter, r *http.Request) {
 	reply(w, map[string]any{"hint": page, "more": len(d.hints) < maxHints})
 }
 
+// retry asks the last question again, so that an answer just read or just
+// corrected can be said in the person's own words.
+func (s *Server) retry(w http.ResponseWriter, r *http.Request) {
+	var in struct{}
+	if !body(w, r, &in) {
+		return
+	}
+	if !s.practiceMu.TryLock() {
+		fail(w, http.StatusConflict, errors.New("still working on the last answer"))
+		return
+	}
+	defer s.practiceMu.Unlock()
+	d := &s.drill
+	if d.last == nil {
+		fail(w, http.StatusConflict, errors.New("there is no question to try again"))
+		return
+	}
+	page, err := markdown(d.last.Text, s.resolve, 0, 0)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	d.current, d.round, d.follow = d.last, nil, ""
+	d.last, d.retrying = nil, true
+	reply(w, map[string]any{"html": page})
+}
+
 // practiceAnswer takes an answer. The first usually gets a follow-up question,
 // and the answer to that gets feedback. Saying they don't know the first question
 // shows the answer instead. If the model fails, nothing moves on, so the same
@@ -266,6 +295,26 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	round := []chat.Exchange{{Question: d.current.Text, Answer: text}}
+	if d.retrying { // feedback only: the answer was just seen, so nothing is recorded
+		if in.Unknown {
+			fail(w, http.StatusConflict, errors.New("say it back in your own words, or move to another question"))
+			return
+		}
+		feedback, _, err := chat.Feedback(r.Context(), s.model, s.index, d.current.Path, round)
+		if err != nil {
+			fail(w, http.StatusBadGateway, err)
+			return
+		}
+		feedback.Text = strings.Replace(feedback.Text, "**First answer: ", "**This time: ", 1)
+		out, err := s.answerView(feedback)
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		d.current, d.retrying = nil, false
+		reply(w, map[string]any{"feedback": out, "retried": true})
+		return
+	}
 	gaveUp := in.Unknown && len(d.round) == 0 // there is no answer to judge
 	if len(d.round) == 0 && !gaveUp {
 		follow, err := chat.FollowUp(r.Context(), s.model, s.index, *d.current, text)
@@ -322,9 +371,14 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.done = append(d.done, practised{*d.current, round, feedback})
+	d.missed = nil
 	if !gaveUp && (verdict == chat.Partial || verdict == chat.Missed) {
 		d.missed = &d.done[len(d.done)-1]
 		result["canAdd"] = true
+	}
+	if gaveUp || d.missed == &d.done[len(d.done)-1] {
+		d.last = d.current
+		result["canRetry"] = true
 	}
 	d.current, d.round, d.follow = nil, nil, ""
 	reply(w, result)
@@ -401,8 +455,8 @@ func (s *Server) addQuestion(w http.ResponseWriter, r *http.Request) {
 	reply(w, map[string]any{"proposal": view(id, p)})
 }
 
-// savePractice proposes a note of this sitting. Like any change, nothing is
-// written until it is approved.
+// savePractice proposes a note of the questions finished since the last one
+// that was saved. Like any change, nothing is written until it is approved.
 func (s *Server) savePractice(w http.ResponseWriter, r *http.Request) {
 	var in struct{}
 	if !body(w, r, &in) {
@@ -413,8 +467,20 @@ func (s *Server) savePractice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.practiceMu.Unlock()
+	s.mu.Lock()
+	saved := s.saved
+	_, waiting := s.pending[s.saveID]
+	s.mu.Unlock()
+	if waiting {
+		fail(w, http.StatusConflict, errors.New("approve or reject the practice note already waiting"))
+		return
+	}
 	if len(s.drill.done) == 0 {
 		fail(w, http.StatusConflict, errors.New("finish a question first"))
+		return
+	}
+	if len(s.drill.done) == saved {
+		fail(w, http.StatusConflict, errors.New("you haven't finished a question since you last saved"))
 		return
 	}
 	notes, err := s.index.Notes()
@@ -422,11 +488,11 @@ func (s *Server) savePractice(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	name := "Practice " + time.Now().Format("2006-01-02 150405") + ".md"
+	name := "Practice " + s.now().Format("2006-01-02 150405") + ".md"
 	if slices.ContainsFunc(notes, func(n index.NoteInfo) bool { return strings.HasPrefix(n.Path, "inbox/") }) {
 		name = "inbox/" + name
 	}
-	p, err := s.editor.New(name, summary(s.drill.done), "Save this practice")
+	p, err := s.editor.New(name, summary(s.drill.done[saved:]), "Save this practice")
 	if err != nil {
 		fail(w, http.StatusConflict, err)
 		return
@@ -437,6 +503,7 @@ func (s *Server) savePractice(w http.ResponseWriter, r *http.Request) {
 	id := strconv.Itoa(s.next)
 	s.pending[id] = p
 	s.order = append(s.order, id)
+	s.saveID, s.saving = id, len(s.drill.done)
 	reply(w, view(id, p))
 }
 

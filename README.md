@@ -113,6 +113,19 @@ turns them into sources and drops any ID the model was never given. An answer
 with missing or made-up citations is sent back once, then shown with a warning.
 This proves the model read what it cites, not that it understood it.
 
+### Help me learn
+
+Tick **Help me learn** under the web chat to be taught instead of told. Ask
+about an idea and Bonnie asks what you think first, then says what you got right
+and wrong, with citations, and asks you to use the idea. Say "just tell me" for a
+plain answer. It is off until you turn it on.
+
+In this mode she may add an analogy or example of her own, in a box marked **Not
+from your notes**. Nothing in that box is checked, so it can be wrong. Her
+questions aren't cited either: the program only lets one short line that ends in
+a question mark go without sources. When to ask and when to explain is up to the
+model, and it won't always get that right.
+
 ## Changes to notes
 
 Ask for a change in `ask` ("add a question about heapify to my Heap note"). The

@@ -254,6 +254,13 @@ function addAnswer(box, answer) {
   });
   box.append(text);
   if (answer.unverified) box.append(el("p", "This answer isn't properly backed by your notes. Check it before relying on it.", "warning"));
+  // Shown below the sources, so it doesn't read as backed by them.
+  const aside = answer.outside ? el("section", "", "outside") : null;
+  if (aside) {
+    const example = el("div");
+    example.innerHTML = answer.outside;
+    aside.append(el("h3", "Not from your notes"), example);
+  }
   if (answer.sources.length) {
     const list = el("ol", "", "sources");
     for (const source of answer.sources) {
@@ -265,6 +272,12 @@ function addAnswer(box, answer) {
       list.append(item);
     }
     box.append(list);
+  }
+  if (aside) box.append(aside);
+  if (answer.question) {
+    const question = el("div", "", "asks");
+    question.innerHTML = answer.question;
+    box.append(question);
   }
   for (const p of answer.proposals) box.append(proposalCard(p));
 }
@@ -289,7 +302,7 @@ async function ask(question) {
     }
   };
   try {
-    const response = await api("chat", { question });
+    const response = await api("chat", { question, learn: $("learn").checked });
     if (!response.ok) return show(await response.json());
     // One JSON object per line, as they happen.
     const stream = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -424,6 +437,18 @@ $("ask").addEventListener("submit", async (event) => {
   busy = false;
   $("send").disabled = false;
 });
+// The switch is remembered between visits. It is off until turned on.
+function showLearn() {
+  $("question").placeholder = $("learn").checked
+    ? "Ask about an idea, or say “just tell me”"
+    : "Ask about your notes, or ask for a change";
+}
+$("learn").checked = localStorage.getItem("learn") === "on";
+$("learn").addEventListener("change", () => {
+  localStorage.setItem("learn", $("learn").checked ? "on" : "off");
+  showLearn();
+});
+showLearn();
 $("question").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();

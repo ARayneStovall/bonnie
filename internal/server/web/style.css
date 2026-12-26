@@ -122,6 +122,11 @@ aside { display: flex; flex-direction: column; }
 .sources li { counter-increment: source; }
 .sources button { border: 0; text-align: left; box-shadow: 0 1px 3px var(--shade); padding: 0.2rem 0.8rem; font: 12px/1.6 -apple-system, system-ui, sans-serif; }
 .sources button::before { content: counter(source); color: var(--accent); font-weight: 700; margin-right: 0.45rem; }
+.outside { margin: 0.9rem 0; padding: 0.1rem 0.9rem; border: 1px dashed var(--line); border-radius: 12px; }
+.outside h3 { margin: 0.6rem 0 0; color: var(--quiet); font: italic 13px var(--serif); }
+.asks { border-left: 3px solid var(--accent); padding-left: 0.8rem; }
+.learn { align-self: flex-start; display: flex; align-items: center; gap: 0.4rem; margin: 0.4rem 1rem 0 0.9rem; color: var(--quiet); font-size: 13px; cursor: pointer; }
+.learn input { accent-color: var(--accent); margin: 0; }
 
 .proposal, .change, .asked, #setup, #reply {
   background: var(--paper); border-radius: 12px; box-shadow: 0 1px 2px var(--shade), 0 6px 18px var(--shade);
@@ -141,7 +146,7 @@ aside { display: flex; flex-direction: column; }
 .change > button { margin-bottom: 0.6rem; }
 
 #ask {
-  display: flex; align-items: flex-end; gap: 0.5rem; margin: 0.6rem 1rem 1rem 0.5rem; padding: 0.45rem 0.45rem 0.45rem 1.1rem;
+  display: flex; align-items: flex-end; gap: 0.5rem; margin: 0.4rem 1rem 1rem 0.5rem; padding: 0.45rem 0.45rem 0.45rem 1.1rem;
   background: var(--paper); border-radius: 26px; box-shadow: 0 1px 2px var(--shade), 0 6px 18px var(--shade);
 }
 #ask:focus-within { outline: 2px solid var(--accent); }

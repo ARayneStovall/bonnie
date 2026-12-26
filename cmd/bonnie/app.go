@@ -16,8 +16,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	"github.com/ARayneStovall/bonnie/internal/server"
 )
 
 // appPort stays the same between runs, so the browser keeps the microphone
@@ -107,27 +105,13 @@ func running(ctx context.Context, dir string) string {
 	return address
 }
 
-// appServer serves the app's window, and stops once it has been closed.
-func appServer(ctx context.Context, out io.Writer, dir string) error {
+// appServer serves the app's window, and stops once it has been closed. pick
+// asks for another vault's folder.
+func appServer(ctx context.Context, out io.Writer, dir string, pick func(context.Context) (string, error)) error {
 	config, err := loadSettings(dir)
 	if err != nil {
 		return err
 	}
-	exclude := config.Exclude
-	if exclude == "" {
-		exclude = envOr("BONNIE_EXCLUDE", "CLAUDE.md,templates")
-	}
-	excluded := strings.Split(exclude, ",")
-	editor, err := newEditor(config.Vault, excluded)
-	if err != nil {
-		return err
-	}
-	ix, _, err := openAndSync(config.Vault, excluded)
-	if err != nil {
-		return err
-	}
-	defer ix.Close()
-	demote(ix)
 	model, err := newModel(ctx)
 	if err != nil {
 		return err
@@ -140,23 +124,19 @@ func appServer(ctx context.Context, out io.Writer, dir string) error {
 		return err
 	}
 	defer listener.Close()
-	s, err := server.New(model, ix, editor, listener.Addr().(*net.TCPAddr).Port)
-	if err != nil {
-		return err
-	}
-	if err := writePrivate(runningFile(dir), []byte(s.URL())); err != nil {
-		return err
-	}
-	defer os.Remove(runningFile(dir))
-	fmt.Fprintf(out, "%s serving %s\n", time.Now().Format(time.DateTime), config.Vault)
-
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	v := &vaults{ctx: ctx, dir: dir, out: out, model: model, port: listener.Addr().(*net.TCPAddr).Port, pick: pick}
+	if err := v.open(config); err != nil {
+		return err
+	}
+	defer v.close()
+	defer os.Remove(runningFile(dir))
 	go func() {
-		s.WaitClosed(ctx, 2*time.Minute, 10*time.Second)
+		v.waitClosed(ctx, 2*time.Minute, 10*time.Second)
 		stop()
 	}()
-	return servePage(ctx, s, listener)
+	return servePage(ctx, v, listener)
 }
 
 func appFlags(args []string) (setup, serving bool, err error) {

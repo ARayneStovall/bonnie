@@ -27,7 +27,9 @@ func runApp(ctx context.Context, args []string) error {
 		return err
 	}
 	if serving {
-		return appServer(ctx, os.Stdout, dir)
+		return appServer(ctx, os.Stdout, dir, func(ctx context.Context) (string, error) {
+			return pickFolder(ctx, "Choose another vault. Bonnie will start a new chat.")
+		})
 	}
 	err = openApp(ctx, dir, setup)
 	if errors.Is(err, errCancelled) {
@@ -67,12 +69,16 @@ func chooseVault(ctx context.Context, dir string, again bool) error {
 	if info, err := os.Stat(config.Vault); !again && config.Vault != "" && err == nil && info.IsDir() {
 		return nil
 	}
-	chosen, err := dialog(ctx, `POSIX path of (choose folder with prompt "Choose the Obsidian vault for Bonnie")`)
+	chosen, err := pickFolder(ctx, "Choose the Obsidian vault for Bonnie")
 	if err != nil {
 		return err
 	}
 	config.Vault = filepath.Clean(chosen)
 	return saveSettings(dir, config)
+}
+
+func pickFolder(ctx context.Context, prompt string) (string, error) {
+	return dialog(ctx, `POSIX path of (choose folder with prompt (item 1 of argv))`, prompt)
 }
 
 // findKey puts the Gemini key in the environment, which the server inherits.
@@ -118,8 +124,6 @@ func saveKey(ctx context.Context, service, key string) error {
 	}
 	return nil
 }
-
-var errCancelled = errors.New("cancelled")
 
 // dialog runs one AppleScript expression. Text for it goes in as arguments,
 // never into the script.

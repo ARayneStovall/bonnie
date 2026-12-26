@@ -29,6 +29,11 @@ var web embed.FS
 
 // Server holds one chat with one vault.
 type Server struct {
+	// ChangeVault, if set, asks the user for another vault and opens it. It
+	// gives the page's new address, or "" if they kept this one. The page can
+	// only ask for the question to be shown, never name a folder itself.
+	ChangeVault func(context.Context) (string, error)
+
 	editor edit.Editor
 	index  *index.Index
 	token  string
@@ -129,6 +134,7 @@ func (s *Server) Handler() http.Handler {
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/state", s.state)
 	api.HandleFunc("GET /api/window", s.window)
+	api.HandleFunc("POST /api/vault", s.changeVault)
 	api.HandleFunc("GET /api/notes", s.notes)
 	api.HandleFunc("GET /api/note", s.note)
 	api.HandleFunc("POST /api/save", s.save)

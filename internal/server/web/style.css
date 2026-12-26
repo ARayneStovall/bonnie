@@ -5,16 +5,16 @@
   --added: #dcecd9; --removed: #f8dfe2; --warn: #9a4a00; --code: #f1eef7; --mark: #f6e3a1; --shade: #2b284414;
   --serif: "Iowan Old Style", Palatino, Georgia, serif;
   --mono: ui-monospace, Menlo, monospace;
-  color-scheme: light dark;
+  color-scheme: light;
   /* app.js sets these as panels are dragged and closed. */
   --nav-col: 15rem; --side-col: 27rem;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #24222f; --desk: #131219; --desk-top: #1a1924; --text: #e7e4f2; --quiet: #9c98b2; --line: #393648;
-    --accent: #b6a2f2; --on-accent: #1d1633; --soft: #b6a2f21c; --bubble: #4d3f82; --on-bubble: #f4f1ff;
-    --added: #2c4632; --removed: #4c2831; --warn: #ffb870; --code: #1a1924; --mark: #6a5a26; --shade: #00000055;
-  }
+/* theme.js sets data-theme. */
+:root[data-theme="dark"] {
+  --paper: #24222f; --desk: #131219; --desk-top: #1a1924; --text: #e7e4f2; --quiet: #9c98b2; --line: #393648;
+  --accent: #b6a2f2; --on-accent: #1d1633; --soft: #b6a2f21c; --bubble: #4d3f82; --on-bubble: #f4f1ff;
+  --added: #2c4632; --removed: #4c2831; --warn: #ffb870; --code: #1a1924; --mark: #6a5a26; --shade: #00000055;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -45,8 +45,17 @@ a, .wiki, .cite { color: var(--accent); text-underline-offset: 3px; text-decorat
 
 /* Notes list */
 nav { overflow-y: auto; padding: 1rem 0.75rem; }
-.brand { font: italic 600 19px var(--serif); margin: 0 0.4rem 1rem; display: flex; align-items: center; gap: 0.6rem; }
+.top { display: flex; align-items: center; justify-content: space-between; margin: 0 0 1rem 0.4rem; }
+.brand { font: italic 600 19px var(--serif); margin: 0; display: flex; align-items: center; gap: 0.6rem; }
 .brand::before { content: ""; width: 2.1rem; height: 1.75rem; background: var(--accent); mask: url(scottie.svg) center / contain no-repeat; }
+#theme { flex: none; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; background: none; border: 0; color: var(--quiet); }
+#theme:hover { background: var(--soft); color: var(--accent); }
+/* The button shows what it switches to. */
+[data-theme="light"] .sun, [data-theme="dark"] .moon { display: none; }
+#vault { display: flex; align-items: center; gap: 0.5rem; max-width: 100%; margin: -0.4rem 0 0.6rem; padding: 0.15rem 0.65rem; background: none; border: 0; color: var(--quiet); font-size: 13px; }
+#vault:hover:enabled { background: var(--soft); color: var(--accent); }
+#vault svg { flex: none; }
+#vault span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #filter { width: 100%; border-radius: 99px; padding: 0.4rem 0.9rem; box-shadow: 0 1px 2px var(--shade); }
 #notes { list-style: none; margin: 0.5rem 0 0; padding: 0; }
 #notes button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 0.25rem 0.65rem; }

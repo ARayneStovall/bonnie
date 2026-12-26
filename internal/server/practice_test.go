@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ARayneStovall/bonnie/internal/chat"
 )
@@ -28,7 +29,7 @@ func TestPracticeRound(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, body := do("GET", "/api/practice/topics", ""); body != `[{"id":"","count":1},{"id":"ds/","count":1},{"id":"ds/Queue.md","count":1}]`+"\n" {
+	if _, body := do("GET", "/api/practice/topics", ""); body != `[{"id":"","count":1,"due":0},{"id":"ds/","count":1,"due":0},{"id":"ds/Queue.md","count":1,"due":0}]`+"\n" {
 		t.Fatal("topics:", body)
 	}
 	if code, _ := do("POST", "/api/practice/answer", `{"text":"early"}`); code != http.StatusConflict {
@@ -85,5 +86,58 @@ func TestPracticeRound(t *testing.T) {
 	// A saved practice has no question list, so it adds no questions.
 	if all, err := chat.Questions(s.index); err != nil || len(all) != 1 {
 		t.Error(all, err)
+	}
+}
+
+func TestMissedQuestionsComeBack(t *testing.T) {
+	round := func(verdict string) []chat.Reply {
+		return []chat.Reply{{Text: "NONE"}, {Text: "Noted [S1].\nVERDICT: " + verdict}}
+	}
+	model := script(append(round("missed"), round("right")...))
+	s, do, root := setup(t, &model)
+	text := "# Queue\n\n## Order\nFirst in, first out.\n\n## Questions to test myself\n\n1. What order?\n2. Which end?\n"
+	if err := os.WriteFile(filepath.Join(root, "ds/Queue.md"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	today := time.Date(2026, 3, 1, 12, 0, 0, 0, time.Local)
+	s.now = func() time.Time { return today }
+	next := func() string {
+		t.Helper()
+		code, body := do("POST", "/api/practice/next", `{"topic":"ds/Queue.md"}`)
+		if code != http.StatusOK {
+			t.Fatal("next:", code, body)
+		}
+		return body
+	}
+	asks := func(body string) string {
+		if strings.Contains(body, "What order?") {
+			return "What order?"
+		}
+		return "Which end?"
+	}
+
+	missed := asks(next())
+	if _, body := do("POST", "/api/practice/answer", `{"text":"no idea"}`); !strings.Contains(body, `"againIn":1`) {
+		t.Fatal("answer:", body)
+	}
+	// The same day it is held back.
+	for range 5 {
+		if body := next(); asks(body) == missed || strings.Contains(body, `"again"`) {
+			t.Fatal("asked too soon:", body)
+		}
+	}
+	today = today.AddDate(0, 0, 1)
+	if _, body := do("GET", "/api/practice/topics", ""); !strings.Contains(body, `{"id":"","count":2,"due":1}`) {
+		t.Fatal("topics:", body)
+	}
+	body := next()
+	if asks(body) != missed || !strings.Contains(body, `"again":{"day":"2026-03-01","verdict":"missed"}`) {
+		t.Fatal("not brought back:", body)
+	}
+	if _, body := do("POST", "/api/practice/answer", `{"text":"fifo"}`); !strings.Contains(body, `"againIn":3`) {
+		t.Fatal("answer:", body)
 	}
 }

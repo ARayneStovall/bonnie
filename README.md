@@ -201,6 +201,14 @@ For a less robotic voice on a Mac, download an English Premium or Enhanced one
 (System Settings → Accessibility → Spoken Content → System voice → Manage
 Voices) and restart Chrome. The page picks it over the default.
 
+A question marked partial or missed comes back the next day, ahead of new
+ones. Each time you then get it right, it waits 3 days, then 7, and after that
+it is dropped. Questions waiting for a later day are held back unless the topic
+has nothing else, and the topic list shows how many are due. Results are kept
+per vault beside the undo history, not in the vault. They are matched by the
+note's path and the question's wording, so renaming the note or rewording the
+question forgets them. The mark is the model's and can be wrong.
+
 **Save practice as a note** proposes a note of your answers and the feedback,
 in `inbox/` if you have one. It is written only if you approve it. A saved note
 is searchable like any other, including anything you got wrong in it.

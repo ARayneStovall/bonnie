@@ -35,7 +35,7 @@ A reply that is only a question needs no citations. Anything you state about the
 
 // learnReminder goes with each message. The rules alone lose to the habit of
 // answering a question as soon as it is asked.
-const learnReminder = `(Help me learn is on. Is this a question about an idea we haven't discussed yet, without "just tell me"? Then read the notes and reply with only the ` + questionMark + `: line, explaining nothing.)`
+const learnReminder = `(Help me learn is on. Is this a question about an idea we haven't discussed yet, without "just tell me"? Then read the notes and reply with only the ` + questionMark + `: line, explaining nothing. If instead they only offer to explain something, reply ` + goAhead + ` alone.)`
 
 // maxQuestion keeps an explanation from being passed off as a question, which
 // needs no citations.

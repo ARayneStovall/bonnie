@@ -108,7 +108,7 @@ aside { display: flex; flex-direction: column; }
 #chat, #practice { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 #log, #drill, #changes { flex: 1; overflow-y: auto; min-height: 0; padding: 1rem 1rem 0.5rem 0.5rem; }
 #log:empty { display: flex; flex-direction: column; align-items: center; }
-#log:empty::before { content: "Ask what your notes say, or ask for a change. Nothing is written until you approve it."; display: block; margin: 1rem 1.5rem; text-align: center; color: var(--quiet); font: italic 15px var(--serif); }
+#log:empty::before { content: "Ask what your notes say, ask for a change, or say \201Clet me explain\2026\201D to have your understanding checked. Nothing is written until you approve it."; display: block; margin: 1rem 1.5rem; text-align: center; color: var(--quiet); font: italic 15px var(--serif); }
 #log:empty::after { content: ""; order: -1; flex: none; width: 8rem; height: 6.7rem; margin-top: 3rem; background: var(--accent); mask: url(scottie.svg) center / contain no-repeat; }
 
 .question {

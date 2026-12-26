@@ -19,6 +19,24 @@ const (
 	cannotDoText = "I can't do that. I can only suggest edits to a note or a new note: I can't delete, rename or move notes."
 )
 
+// goAhead is how the model says the user is about to explain something. Like
+// cannotDo, what the user sees is fixed, so it needs no citations.
+const (
+	goAhead     = "GO_AHEAD"
+	goAheadText = "Go ahead, explain it in your own words. Type it, or hold the mic and talk."
+)
+
+// explainRules are for checking the user's own explanation of an idea.
+const explainRules = `
+
+The user may also explain an idea to you, to test that they understand it.
+- If they say they want to explain something but haven't explained it yet, reply with ` + goAhead + ` and nothing else.
+- When they do explain it, or say how they understand it and ask you to check, don't answer a question: check their explanation against the notes. Read the note about it first.
+- Use these parts, leaving out any that is empty: **Right**, **Wrong**, **Missing**. Speak to them as "you", be brief, and cite every point.
+- Judge whether they understand the idea, not their wording. Under Missing, give only what matters to the idea, not every detail in the note. Something vague isn't right yet: say what it leaves unsaid.
+- If they claim something the notes don't say either way, tell them that instead of judging it from your own knowledge.
+- Their words may have been transcribed from speech, so ignore spelling, punctuation and filler.`
+
 // MaxCalls is how many tool calls one question may use.
 const MaxCalls = 10
 
@@ -112,6 +130,9 @@ func (c *Conversation) Ask(ctx context.Context, question string) (_ Answer, err 
 	c.messages = append(c.messages, Message{Text: text})
 	c.proposals = nil
 	prompt, offered := c.instructions, tools
+	if c.instructions == system { // practice has its own rules
+		prompt += explainRules
+	}
 	if c.Learning {
 		prompt += learnRules
 	}
@@ -158,6 +179,9 @@ func (c *Conversation) Ask(ctx context.Context, question string) (_ Answer, err 
 		answer, problem := c.check(reply.Text, calls)
 		if c.editor != nil && strings.HasPrefix(strings.TrimSpace(reply.Text), cannotDo) {
 			answer, problem = Answer{Text: cannotDoText, Declined: true}, ""
+		}
+		if strings.TrimSpace(reply.Text) == goAhead && c.instructions == system {
+			answer, problem = Answer{Text: goAheadText}, ""
 		}
 		answer.Calls = calls
 		if problem == "" || retried {

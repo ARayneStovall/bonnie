@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,7 +44,28 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	for _, id := range s.order {
 		waiting = append(waiting, view(id, s.pending[id]))
 	}
-	reply(w, map[string]any{"version": version, "pending": waiting})
+	state := map[string]any{"version": version, "pending": waiting}
+	if s.ChangeVault != nil {
+		state["vault"] = filepath.Base(s.editor.Root)
+	}
+	reply(w, state)
+}
+
+func (s *Server) changeVault(w http.ResponseWriter, r *http.Request) {
+	var none struct{}
+	if !body(w, r, &none) {
+		return
+	}
+	if s.ChangeVault == nil {
+		fail(w, http.StatusNotFound, errors.New("only the Bonnie app can change vaults; use --vault instead"))
+		return
+	}
+	address, err := s.ChangeVault(r.Context())
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, map[string]string{"address": address})
 }
 
 func (s *Server) notes(w http.ResponseWriter, _ *http.Request) {

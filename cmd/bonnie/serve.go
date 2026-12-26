@@ -32,16 +32,15 @@ func serve(ctx context.Context, out io.Writer, ix *index.Index, editor edit.Edit
 	}
 	fmt.Fprintf(out, "Open this address, and press Ctrl-C to stop:\n\n  %s\n\n", s.URL())
 	fmt.Fprintln(out, "Questions send the notes they need to Google's Gemini.")
-	return servePage(ctx, s, listener)
+	go s.Watch(ctx, 2*time.Second)
+	return servePage(ctx, s.Handler(), listener)
 }
 
 // servePage answers on listener until ctx ends.
-func servePage(ctx context.Context, s *server.Server, listener net.Listener) error {
+func servePage(ctx context.Context, handler http.Handler, listener net.Listener) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	go s.Watch(ctx, 2*time.Second)
-
-	web := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	web := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)

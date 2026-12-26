@@ -56,7 +56,9 @@ Chrome window with no tabs or address bar (your usual browser if you don't have
 Chrome), and stops a few seconds after you close it. **Pick a copy of your vault
 first**, and read [what leaves your computer](#what-leaves-your-computer).
 
-To choose another vault or key, close her window, wait a few seconds, and run
+To change vaults, click the vault's name above the notes list and choose a
+folder. That starts a new chat; each vault keeps its own undo history. To change
+the key, close her window, wait a few seconds, and run
 `open /Applications/Bonnie.app --args --setup`. Errors are logged in
 `~/Library/Logs/Bonnie.log`. After changing the code, run the install again;
 macOS may then ask again for access to your vault's folder.
@@ -152,6 +154,9 @@ screen.
 Drag the edge between two panels to resize them, or keep dragging to close one;
 drag the line it leaves to bring it back. Double-click an edge to reset. In a
 narrow window, where the chat sits under the note, only the list's edge drags.
+
+The page follows your computer's light or dark setting. The sun or moon button
+beside Bonnie's name switches it, and the page remembers.
 
 Because the page can write to your notes, it listens only on `127.0.0.1`,
 refuses requests from other sites, and needs the secret in the printed address,

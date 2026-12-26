@@ -355,6 +355,12 @@ async function showHistory() {
 async function poll() {
   try {
     const state = await get("state");
+    // Only the desktop app can change vaults, so only it sends the name.
+    if (state.vault) {
+      $("vault").querySelector("span").textContent = state.vault;
+      $("vault").setAttribute("aria-label", "Vault: " + state.vault + ". Change vault");
+      $("vault").hidden = false;
+    }
     if (state.version !== version) {
       version = state.version;
       notes = await get("notes");
@@ -371,6 +377,24 @@ async function poll() {
     version = 0;
   }
   setTimeout(poll, 2000);
+}
+
+// changeVault has the app ask for a folder, then starts the page again with it.
+async function changeVault() {
+  if (unsaved() && !confirm("Changing vaults discards your unsaved changes. Go on?")) return;
+  $("vault").disabled = true;
+  try {
+    const { address } = await get("vault", {});
+    if (address) {
+      editing = null;
+      sessionStorage.setItem("token", new URL(address).hash.slice(1));
+      location.reload();
+      return;
+    }
+  } catch (error) {
+    alert("Couldn't change vaults: " + error.message);
+  }
+  $("vault").disabled = false;
 }
 
 let busy = false;
@@ -570,5 +594,7 @@ document.addEventListener("click", (event) => {
     layOut();
   }
 }, true);
+$("theme").addEventListener("click", switchTheme);
+$("vault").addEventListener("click", changeVault);
 addEventListener("resize", layOut);
 layOut();

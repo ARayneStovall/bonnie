@@ -126,6 +126,15 @@ questions aren't cited either: the program only lets one short line that ends in
 a question mark go without sources. When to ask and when to explain is up to the
 model, and it won't always get that right.
 
+### Explain it back
+
+In the web chat, say **let me explain** and the idea, then type or talk. Bonnie
+checks what you said against your notes and lists what was right, wrong and
+missing, with citations. You can also just say how you understand something and
+ask her to check. It works for any note, with or without Help me learn. The
+judgement is the model's: citations show what it read, not that it judged you
+correctly.
+
 ## Changes to notes
 
 Ask for a change in `ask` ("add a question about heapify to my Heap note"). The

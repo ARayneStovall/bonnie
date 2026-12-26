@@ -47,6 +47,8 @@ type Source struct {
 // Answer is a reply whose citations have been checked.
 type Answer struct {
 	Text       string   // citations are numbered [1], [2]... matching Sources
+	Outside    string   // an example from the model's own knowledge, not the notes
+	Question   string   // what it asks the user next, while learning
 	Sources    []Source // every one was read during the conversation
 	NotCovered bool     // the notes don't have the answer
 	Unverified bool     // it cites nothing, or cited something it never read
@@ -59,6 +61,8 @@ type Answer struct {
 type Conversation struct {
 	// OnStep, if set, is told what each lookup is doing, to show progress.
 	OnStep func(string)
+	// Learning makes the model teach: it asks before it tells.
+	Learning bool
 
 	instructions string // the system prompt
 
@@ -102,11 +106,17 @@ func (c *Conversation) Ask(ctx context.Context, question string) (_ Answer, err 
 		}
 	}()
 	text := strings.Join(append(c.events[:len(c.events):len(c.events)], question), "\n\n")
+	if c.Learning {
+		text += "\n\n" + learnReminder
+	}
 	c.messages = append(c.messages, Message{Text: text})
 	c.proposals = nil
 	prompt, offered := c.instructions, tools
+	if c.Learning {
+		prompt += learnRules
+	}
 	if c.editor != nil {
-		prompt, offered = c.instructions+editRules, append(tools[:len(tools):len(tools)], editTools...)
+		prompt, offered = prompt+editRules, append(tools[:len(tools):len(tools)], editTools...)
 		if style := c.editor.Style(); style != "" {
 			prompt += styleRules + style
 		}
@@ -176,6 +186,10 @@ func (c *Conversation) check(text string, calls int) (a Answer, problem string) 
 			problem = "You haven't looked in the notes yet. Search them before deciding."
 		}
 	}
+	text, outside, question := split(text, c.Learning)
+	a.Question = citeRE.ReplaceAllString(question, "") // a question has no sources
+	// The example isn't from the notes, so it can't carry citation numbers.
+	a.Outside = strings.TrimSpace(citeRE.ReplaceAllString(outside, ""))
 
 	number := map[int]int{}
 	var unknown []string
@@ -209,6 +223,11 @@ func (c *Conversation) check(text string, calls int) (a Answer, problem string) 
 	}
 	switch {
 	case problem != "":
+	case a.Text == "" && a.Question != "" && a.Outside == "" && !a.NotCovered && !proposed:
+		// Only asking. It still has to have looked, so the question fits the notes.
+		if len(c.seen) == 0 {
+			problem = "Read the notes about this before asking about it."
+		}
 	case a.Text == "" && !a.NotCovered && !proposed:
 		problem = "Your reply was empty. Answer the question."
 	case len(unknown) > 0:

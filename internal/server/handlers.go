@@ -167,6 +167,7 @@ type sourceView struct {
 func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Question string `json:"question"`
+		Learn    bool   `json:"learn"`
 	}
 	if !body(w, r, &in) {
 		return
@@ -195,6 +196,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	s.talk.OnStep = func(step string) { send(map[string]string{"step": edit.Visible(step)}) }
 
+	s.talk.Learning = in.Learn
 	answer, err := s.talk.Ask(r.Context(), in.Question)
 	if err != nil {
 		send(map[string]string{"error": err.Error()})
@@ -210,6 +212,15 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) answerView(a chat.Answer) (map[string]any, error) {
 	page, err := markdown(a.Text, s.resolve, len(a.Sources), 0)
+	if err != nil {
+		return nil, err
+	}
+	// No sources are passed, so nothing in these two becomes a citation.
+	outside, err := markdown(a.Outside, s.resolve, 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	question, err := markdown(a.Question, s.resolve, 0, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +243,7 @@ func (s *Server) answerView(a chat.Answer) (map[string]any, error) {
 		proposals = append(proposals, view(id, p))
 	}
 	return map[string]any{
-		"html": page, "sources": sources, "proposals": proposals,
+		"html": page, "outside": outside, "question": question, "sources": sources, "proposals": proposals,
 		"notCovered": a.NotCovered, "unverified": a.Unverified,
 	}, nil
 }

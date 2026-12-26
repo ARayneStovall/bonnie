@@ -39,6 +39,9 @@ type Server struct {
 	token  string
 	hosts  []string // the Host headers the page may arrive with
 
+	reviews string           // the file of questions to ask again
+	now     func() time.Time // replaced in tests
+
 	model  chat.Model
 	speech transcriber // nil when the model can't transcribe
 
@@ -75,6 +78,9 @@ func New(model chat.Model, ix *index.Index, editor edit.Editor, port int) (*Serv
 		hosts:   []string{fmt.Sprintf("127.0.0.1:%d", port), fmt.Sprintf("localhost:%d", port)},
 		talk:    chat.New(model, ix),
 		pending: map[string]edit.Proposal{},
+		// Beside the history, not in it: every file in there is a change.
+		reviews: editor.History + "-review.json",
+		now:     time.Now,
 	}
 	s.talk.AllowEdits(editor)
 	s.windows.since = time.Now()

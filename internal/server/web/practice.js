@@ -29,7 +29,7 @@ async function listTopics() {
     const topics = await get("practice/topics");
     $("topic").replaceChildren(...topics.map((t) => {
       const name = t.id === "" ? "Everything" : t.id.endsWith("/") ? t.id : t.id.replace(/\.md$/, "");
-      const option = el("option", name + " (" + t.count + ")");
+      const option = el("option", name + " (" + t.count + (t.due ? ", " + t.due + " due" : "") + ")");
       option.value = t.id;
       return option;
     }));
@@ -90,7 +90,13 @@ $("next").onclick = () => step(async () => {
   $("heard").textContent = "";
   $("reply").hidden = false;
   $("next").textContent = "Another question";
-  asked("From " + question.note, question.html);
+  let label = "From " + question.note;
+  if (question.again) {
+    const [year, month, day] = question.again.day.split("-").map(Number);
+    const when = new Date(year, month - 1, day).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    label += (question.again.verdict === "partial" ? " · partly right on " : " · missed on ") + when;
+  }
+  asked(label, question.html);
 });
 
 $("reply").addEventListener("submit", (event) => {
@@ -113,8 +119,11 @@ $("reply").addEventListener("submit", (event) => {
     const box = el("div", "", "answer");
     drill.append(box);
     addAnswer(box, result.feedback);
+    if (result.againIn) note("I'll ask this again " + (result.againIn === 1 ? "tomorrow." : "in " + result.againIn + " days."));
+    if (result.notKept) note("That result couldn't be saved: " + result.notKept, "warning");
     box.scrollIntoView({ block: "start" });
     $("reply").hidden = true;
+    listTopics(); // the number due may have changed
     $("next").textContent = "Next question";
     finished++;
     $("save").hidden = false;

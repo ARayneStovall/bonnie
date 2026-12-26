@@ -13,6 +13,7 @@ import (
 	"github.com/ARayneStovall/bonnie/internal/chat"
 	"github.com/ARayneStovall/bonnie/internal/edit"
 	"github.com/ARayneStovall/bonnie/internal/index"
+	"github.com/ARayneStovall/bonnie/internal/review"
 )
 
 // drill is one sitting of interview practice.
@@ -46,23 +47,35 @@ func (s *Server) topics(w http.ResponseWriter, _ *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	counts := map[string]int{}
+	results, err := review.Load(s.reviews)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	counts, due := map[string]int{}, map[string]int{}
 	for _, q := range questions {
-		counts[""]++
-		counts[q.Path]++
+		in := []string{"", q.Path}
 		for i, r := range q.Path {
 			if r == '/' {
-				counts[q.Path[:i+1]]++
+				in = append(in, q.Path[:i+1])
+			}
+		}
+		item, ok := results.Find(q.Path, q.Text)
+		for _, id := range in {
+			counts[id]++
+			if ok && item.IsDue(s.now()) {
+				due[id]++
 			}
 		}
 	}
 	type topic struct {
 		ID    string `json:"id"`
 		Count int    `json:"count"`
+		Due   int    `json:"due"`
 	}
 	out := []topic{}
 	for id, n := range counts {
-		out = append(out, topic{id, n})
+		out = append(out, topic{id, n, due[id]})
 	}
 	// Everything first, then folders, then single notes.
 	rank := func(id string) int {
@@ -83,7 +96,9 @@ func (s *Server) topics(w http.ResponseWriter, _ *http.Request) {
 	reply(w, out)
 }
 
-// nextQuestion picks a question from the topic that hasn't been asked yet.
+// nextQuestion picks a question from the topic. One that is due to be asked
+// again comes first. Otherwise it is one not asked yet this sitting, leaving
+// out those waiting for a later day unless there is nothing else.
 func (s *Server) nextQuestion(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Topic string `json:"topic"`
@@ -102,26 +117,48 @@ func (s *Server) nextQuestion(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	var matching, fresh []chat.Question
+	results, err := review.Load(s.reviews)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	// ready leaves out the ones waiting for a later day.
+	var matching, ready []chat.Question
 	for _, q := range all {
-		if inTopic(q.Path, in.Topic) {
-			matching = append(matching, q)
-			if !s.drill.asked[q] {
-				fresh = append(fresh, q)
-			}
+		if !inTopic(q.Path, in.Topic) {
+			continue
+		}
+		matching = append(matching, q)
+		if item, ok := results.Find(q.Path, q.Text); !ok || item.IsDue(s.now()) {
+			ready = append(ready, q)
 		}
 	}
 	if len(matching) == 0 {
 		fail(w, http.StatusNotFound, fmt.Errorf("no %q questions there", "Questions to test myself"))
 		return
 	}
+	if len(ready) == 0 {
+		ready = matching
+	}
+	var fresh []chat.Question
+	for _, q := range ready {
+		if !s.drill.asked[q] {
+			fresh = append(fresh, q)
+		}
+	}
 	if len(fresh) == 0 { // every one has been asked, so start over
-		for _, q := range matching {
+		for _, q := range ready {
 			delete(s.drill.asked, q)
 		}
-		fresh = matching
+		fresh = ready
 	}
 	q := fresh[rand.IntN(len(fresh))]
+	var again *review.Item // the longest overdue comes before anything else
+	for _, c := range fresh {
+		if item, ok := results.Find(c.Path, c.Text); ok && item.IsDue(s.now()) && (again == nil || item.Due < again.Due) {
+			again, q = &item, c
+		}
+	}
 	if s.drill.asked == nil {
 		s.drill.asked = map[chat.Question]bool{}
 	}
@@ -133,7 +170,11 @@ func (s *Server) nextQuestion(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	reply(w, map[string]any{"html": page, "note": q.Name})
+	out := map[string]any{"html": page, "note": q.Name}
+	if again != nil {
+		out["again"] = map[string]string{"verdict": again.Verdict, "day": again.Missed}
+	}
+	reply(w, out)
 }
 
 // practiceAnswer takes an answer. The first usually gets a follow-up question,
@@ -183,7 +224,7 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 		round = append(slices.Clip(d.round), chat.Exchange{Question: d.follow, Answer: text})
 	}
 
-	feedback, _, err := chat.Feedback(r.Context(), s.model, s.index, d.current.Path, round)
+	feedback, verdict, err := chat.Feedback(r.Context(), s.model, s.index, d.current.Path, round)
 	if err != nil {
 		fail(w, http.StatusBadGateway, err)
 		return
@@ -193,9 +234,37 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
+	result := map[string]any{"feedback": out}
+	if verdict != "" {
+		// The feedback is worth showing even if it can't be remembered.
+		days, err := s.record(*d.current, verdict)
+		switch {
+		case err != nil:
+			result["notKept"] = err.Error()
+		case days > 0:
+			result["againIn"] = days
+		}
+	}
 	d.done = append(d.done, practised{*d.current, round, feedback})
 	d.current, d.round, d.follow = nil, nil, ""
-	reply(w, map[string]any{"feedback": out})
+	reply(w, result)
+}
+
+// record remembers how a question was answered, and says in how many days it
+// will be asked again.
+func (s *Server) record(q chat.Question, verdict string) (int, error) {
+	results, err := review.Load(s.reviews)
+	if err != nil {
+		return 0, err
+	}
+	results, days := results.Record(q.Path, q.Text, verdict, s.now())
+	if err := review.Save(s.reviews, results); err != nil {
+		return 0, fmt.Errorf("save practice results: %w", err)
+	}
+	if days > 0 {
+		delete(s.drill.asked, q) // its date decides when it comes back
+	}
+	return days, nil
 }
 
 // savePractice proposes a note of this sitting. Like any change, nothing is

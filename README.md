@@ -215,6 +215,12 @@ that note's list. It must come with a sentence from the note that answers it,
 checked as for follow-ups. The program places it, so nothing else in the note can
 change, and it is written only if you approve it.
 
+If a question is too hard, **Give me a hint** nudges you toward the answer
+without stating it, up to twice for each question. A hint is shown only if the
+note backs it up. A right answer after a hint is still asked again the next day.
+**I don't know** shows the answer from your note, with citations, and counts the
+question as missed. On a follow-up it goes straight to feedback.
+
 **Save practice as a note** proposes a note of your answers and the feedback,
 in `inbox/` if you have one. It is written only if you approve it. A saved note
 is searchable like any other, including anything you got wrong in it.

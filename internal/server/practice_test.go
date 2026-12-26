@@ -180,3 +180,46 @@ func TestAddQuestionAfterAMiss(t *testing.T) {
 		t.Fatalf("note: %q", now)
 	}
 }
+
+func TestHintAndNotKnowing(t *testing.T) {
+	model := script{
+		{Text: "HINT: Think of a line at a shop.\nQUOTE: First in, first out."},
+		{Text: "HINT: made up\nQUOTE: not in this note at all"},
+		{Text: "NONE"}, {Text: "Yes [S1].\nVERDICT: right"},
+		{Text: "The first one in leaves first [S1]."},
+	}
+	s, do, root := setup(t, &model)
+	text := "# Queue\n\n## Order\nFirst in, first out.\n\n## Questions to test myself\n\n1. What order?\n"
+	if err := os.WriteFile(filepath.Join(root, "ds/Queue.md"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	next := func() { do("POST", "/api/practice/next", `{"topic":"ds/Queue.md"}`) }
+
+	if code, _ := do("POST", "/api/practice/hint", `{}`); code != http.StatusConflict {
+		t.Error("hint with no question:", code)
+	}
+	next()
+	if code, body := do("POST", "/api/practice/hint", `{}`); code != http.StatusOK || !strings.Contains(body, "line at a shop") {
+		t.Fatal("hint:", code, body)
+	}
+	// A hint the note doesn't back up is not shown.
+	if _, body := do("POST", "/api/practice/hint", `{}`); !strings.Contains(body, `"none":true`) {
+		t.Fatal("unbacked hint:", body)
+	}
+	// Right with a hint still comes back.
+	if _, body := do("POST", "/api/practice/answer", `{"text":"fifo"}`); !strings.Contains(body, `"againIn":1`) || !strings.Contains(body, `"hinted":true`) {
+		t.Fatal("hinted answer:", body)
+	}
+	// Not knowing shows the answer, with no follow-up and nothing to add.
+	next()
+	_, body := do("POST", "/api/practice/answer", `{"unknown":true}`)
+	if !strings.Contains(body, "leaves first") || !strings.Contains(body, `"againIn":1`) || strings.Contains(body, "canAdd") || strings.Contains(body, "hinted") {
+		t.Fatal("not knowing:", body)
+	}
+	if len(model) != 0 {
+		t.Error("replies left:", len(model))
+	}
+}

@@ -11,7 +11,10 @@ import (
 )
 
 func TestPracticeRound(t *testing.T) {
-	model := script{{Text: "Why that?"}, {Text: "Good [S1]."}}
+	model := script{
+		{Text: "QUESTION: Why that?\nQUOTE: First in, first out."}, {Text: "Good [S1]."},
+		{Text: "NONE"}, {Text: "Still good [S1]."},
+	}
 	s, do, root := setup(t, &model)
 	for name, text := range map[string]string{
 		"ds/Queue.md":       "# Queue\n\n## Order\nFirst in, first out.\n\n## Questions to test myself\n\n1. What order?\n",
@@ -43,7 +46,7 @@ func TestPracticeRound(t *testing.T) {
 			t.Fatal("next:", code, body)
 		}
 	}
-	if len(model) != 2 {
+	if len(model) != 4 {
 		t.Fatal("the model was asked to pick a question")
 	}
 	if code, body := do("POST", "/api/practice/answer", `{"text":"fifo"}`); code != http.StatusOK || !strings.Contains(body, "Why that?") {
@@ -51,6 +54,12 @@ func TestPracticeRound(t *testing.T) {
 	}
 	if code, body := do("POST", "/api/practice/answer", `{"text":"# because\nit is"}`); code != http.StatusOK || !strings.Contains(body, `"title":"Queue \u003e Order"`) {
 		t.Fatal("feedback:", code, body)
+	}
+
+	// With nothing to follow up, the first answer gets feedback.
+	do("POST", "/api/practice/next", `{"topic":"ds/"}`)
+	if code, body := do("POST", "/api/practice/answer", `{"text":"fifo"}`); code != http.StatusOK || !strings.Contains(body, "Still good") {
+		t.Fatal("no follow-up:", code, body)
 	}
 
 	code, body := do("POST", "/api/practice/save", `{}`)

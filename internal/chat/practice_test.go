@@ -58,7 +58,10 @@ func TestPractice(t *testing.T) {
 	}
 	q := questions[0]
 
-	model := &recorder{replies: []string{"Why?", "You were right [S1].", "No citation.", "Right [S1]."}}
+	model := &recorder{replies: []string{
+		"QUESTION: Why?\nQUOTE: \"Push is **O(log n)**.\"",
+		"You were right [S1].\nVERDICT: right", "No citation.", "Right [S1].\n**Verdict:** Partial",
+	}}
 	follow, err := FollowUp(context.Background(), model, drilled{}, q, "log n")
 	if err != nil || follow != "Why?" {
 		t.Fatal(follow, err)
@@ -68,13 +71,13 @@ func TestPractice(t *testing.T) {
 	}
 
 	round := []Exchange{{q.Text, "log n"}, {follow, "the height"}}
-	got, err := Feedback(context.Background(), model, drilled{}, q.Path, round)
-	if err != nil || got.Unverified || got.Text != "You were right [1]." || len(got.Sources) != 1 || got.Sources[0].Heading != "Cost" {
-		t.Fatal(got, err)
+	got, verdict, err := Feedback(context.Background(), model, drilled{}, q.Path, round)
+	if err != nil || verdict != Right || got.Unverified || got.Text != "**First answer: right.**\n\nYou were right [1]." || len(got.Sources) != 1 || got.Sources[0].Heading != "Cost" {
+		t.Fatal(got, verdict, err)
 	}
 	asked := model.sent[1]
 	text := asked.Messages[0].Text
-	if asked.System != coachSystem || !strings.Contains(text, "[S1] Heap > Cost") || !strings.Contains(text, "Answer: the height") {
+	if asked.System != coachSystem || !strings.Contains(text, "[S1] Heap > Cost") || !strings.Contains(text, "Follow-up answer: the height") {
 		t.Errorf("feedback request: %+v", asked)
 	}
 	// The note's own question list isn't something to cite.
@@ -83,7 +86,23 @@ func TestPractice(t *testing.T) {
 	}
 
 	// Feedback without a citation is sent back once.
-	if got, err := Feedback(context.Background(), model, drilled{}, q.Path, round); err != nil || got.Unverified || len(got.Sources) != 1 {
-		t.Fatal(got, err)
+	if got, verdict, err := Feedback(context.Background(), model, drilled{}, q.Path, round); err != nil || verdict != Partial || got.Unverified || len(got.Sources) != 1 {
+		t.Fatal(got, verdict, err)
+	}
+}
+
+func TestFollowUpNeedsAQuoteFromTheNote(t *testing.T) {
+	q := Question{Path: "ds/Heap.md", Name: "Heap", Text: "What does push cost?"}
+	for _, reply := range []string{
+		"NONE",
+		"Why is that?",
+		"QUESTION: Why?\nQUOTE: Items move at most the height.", // not in the note
+		"QUESTION: Why?\nQUOTE: Push is",                        // too short to show anything
+		"QUESTION: Why?\nQUOTE: What does push cost?",           // the question list doesn't count
+	} {
+		follow, err := FollowUp(context.Background(), &recorder{replies: []string{reply}}, drilled{}, q, "log n")
+		if err != nil || follow != "" {
+			t.Errorf("%q: got %q, %v", reply, follow, err)
+		}
 	}
 }

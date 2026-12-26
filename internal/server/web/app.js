@@ -445,3 +445,130 @@ addEventListener("beforeunload", (event) => {
 
 poll();
 stayOpen();
+
+// The three panels can each be dragged shut. The layout is two
+// boundaries across the window: the note lies between them, and a panel is shut
+// when it has no width. nav and side are the widths to go back to.
+const smallest = { nav: 150, note: 240, side: 280 };
+const narrow = matchMedia("(max-width: 60rem)");
+const usual = () => ({ nav: narrow.matches ? 192 : 240, side: 432, navShut: false, noteShut: false, sideShut: false });
+const panels = Object.assign(usual(), JSON.parse(localStorage.getItem("panels") || "{}"));
+
+// boundaries gives where the note starts and ends in a window this wide.
+function boundaries(width) {
+  const { navShut, noteShut, sideShut } = panels;
+  let nav = navShut ? 0 : panels.nav;
+  if (narrow.matches) {
+    nav = Math.min(nav, width - smallest.note);
+    return [nav, width];
+  }
+  if (noteShut) {
+    const at = sideShut ? width : navShut ? 0 : Math.min(nav, width - smallest.side);
+    return [at, at];
+  }
+  // A smaller window takes from the right panel first, then from the list.
+  let side = sideShut ? 0 : panels.side;
+  if (side) side = Math.max(smallest.side, Math.min(side, width - nav - smallest.note));
+  if (nav) nav = Math.max(smallest.nav, Math.min(nav, width - side - smallest.note));
+  return [nav, width - side];
+}
+
+function layOut() {
+  const width = document.documentElement.clientWidth;
+  const [from, to] = boundaries(width);
+  const root = document.documentElement;
+  root.style.setProperty("--nav-col", `${from}px`);
+  // With the note shut the right panel takes all that is left.
+  root.style.setProperty("--side-col", `${width - to}px`);
+  root.classList.toggle("nav-shut", panels.navShut);
+  // In a narrow window the right panel is under the note, and both stay open.
+  root.classList.toggle("note-shut", panels.noteShut && !narrow.matches);
+  root.classList.toggle("side-shut", panels.sideShut && !narrow.matches);
+}
+
+const keep = () => localStorage.setItem("panels", JSON.stringify(panels));
+
+// moveEdge puts one boundary at x, pushing the other along if they meet. A
+// panel dragged to under half its smallest width shuts.
+function moveEdge(edge, x, [from, to]) {
+  const width = document.documentElement.clientWidth;
+  const snapNav = (at) => (at < smallest.nav / 2 ? 0 : Math.max(at, smallest.nav));
+  const snapSide = (at) => (width - at < smallest.side / 2 ? width : Math.min(at, width - smallest.side));
+  x = Math.max(0, Math.min(x, width));
+  if (narrow.matches) {
+    const nav = Math.min(snapNav(x), width - smallest.note);
+    panels.navShut = nav === 0;
+    if (nav) panels.nav = nav;
+  } else {
+    if (edge === "nav") [from, to] = [x, Math.max(to, x)];
+    else [from, to] = [Math.min(from, x), x];
+    [from, to] = [snapNav(from), snapSide(to)];
+    if (to - from < smallest.note / 2) {
+      const at = snapSide(snapNav(edge === "nav" ? from : to));
+      from = to = at;
+    } else if (to - from < smallest.note) {
+      if (edge === "nav") from = snapNav(to - smallest.note);
+      else to = snapSide(from + smallest.note);
+    }
+    panels.navShut = from === 0;
+    panels.sideShut = to === width;
+    panels.noteShut = from === to;
+    if (from > 0 && from < width) panels.nav = from;
+    if (to < width && to > from) panels.side = width - to;
+  }
+  layOut();
+}
+
+for (const edge of ["nav", "side"]) {
+  const handle = $(edge + "-edge");
+  handle.addEventListener("pointerdown", (down) => {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    const start = boundaries(document.documentElement.clientWidth);
+    let moving = null;
+    const move = (event) => {
+      const by = event.clientX - down.clientX;
+      if (!by) return;
+      // Where the note is shut both edges are in one place, and the direction
+      // of the drag says which side of it is being opened.
+      moving ??= !narrow.matches && start[0] === start[1] ? (by > 0 ? "side" : "nav") : edge;
+      moveEdge(moving, start[moving === "nav" ? 0 : 1] + by, start);
+    };
+    handle.setPointerCapture(down.pointerId);
+    handle.classList.add("dragging");
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("lostpointercapture", () => {
+      handle.removeEventListener("pointermove", move);
+      handle.classList.remove("dragging");
+      if (moving) keep();
+    }, { once: true });
+  });
+  handle.addEventListener("keydown", (event) => {
+    const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!way) return;
+    event.preventDefault();
+    const now = boundaries(document.documentElement.clientWidth);
+    const at = now[edge === "nav" ? 0 : 1];
+    // A step is far enough to get a shut panel open again.
+    const shut = now[0] === now[1] || at === 0 || at === document.documentElement.clientWidth;
+    moveEdge(edge, at + way * (shut ? 160 : 16), now);
+    keep();
+  });
+  handle.addEventListener("dblclick", () => {
+    Object.assign(panels, usual());
+    keep();
+    layOut();
+  });
+}
+
+// Picking a note anywhere opens the note panel if it is shut.
+document.addEventListener("click", (event) => {
+  const picked = event.target.closest("#notes li:not(.folder) button, a.cite, a.wiki, .sources button");
+  if (picked && panels.noteShut) {
+    panels.noteShut = false;
+    keep();
+    layOut();
+  }
+}, true);
+addEventListener("resize", layOut);
+layOut();

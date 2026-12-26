@@ -149,6 +149,10 @@ A hand edit is listed in Changes and can be undone like any other. If the note
 changed on disk while you were editing, nothing is saved and your text stays on
 screen.
 
+Drag the edge between two panels to resize them, or keep dragging to close one;
+drag the line it leaves to bring it back. Double-click an edge to reset. In a
+narrow window, where the chat sits under the note, only the list's edge drags.
+
 Because the page can write to your notes, it listens only on `127.0.0.1`,
 refuses requests from other sites, and needs the secret in the printed address,
 which changes on every run. Raw HTML in notes is left out and images are not

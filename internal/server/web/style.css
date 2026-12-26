@@ -6,6 +6,8 @@
   --serif: "Iowan Old Style", Palatino, Georgia, serif;
   --mono: ui-monospace, Menlo, monospace;
   color-scheme: light dark;
+  /* app.js sets these as panels are dragged and closed. */
+  --nav-col: 15rem; --side-col: 27rem;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -19,7 +21,7 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
-  display: grid; grid-template-columns: 15rem minmax(0, 1fr) minmax(20rem, 27rem); grid-template-rows: 100%;
+  display: grid; grid-template-columns: var(--nav-col) minmax(0, 1fr) var(--side-col); grid-template-rows: 100%;
   background: linear-gradient(var(--desk-top), var(--desk)); color: var(--text);
   font: 14px/1.6 -apple-system, system-ui, sans-serif;
 }
@@ -149,8 +151,26 @@ aside { display: flex; flex-direction: column; }
 #talk, #talk-question { touch-action: none; user-select: none; }
 #talk.recording, #talk-question.recording { background: var(--removed); border-color: var(--warn); }
 
+/* The edges that drag */
+.edge { position: fixed; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
+#nav-edge { left: clamp(0px, var(--nav-col) - 4px, 100% - 9px); }
+#side-edge { right: clamp(0px, var(--side-col) - 4px, 100% - 9px); }
+.edge::after { content: ""; position: absolute; top: 1.25rem; bottom: 0; left: 3px; width: 3px; border-radius: 2px; }
+.edge:hover::after, .edge:focus-visible::after, .edge.dragging::after { background: var(--accent); }
+.edge:focus-visible { outline: none; }
+
+/* A shut panel leaves its edge in sight, to drag it back by. */
+.nav-shut #nav-edge::after, .side-shut #side-edge::after, .note-shut .edge::after { background: var(--line); }
+.nav-shut #nav-edge:hover::after, .side-shut #side-edge:hover::after, .note-shut .edge:hover::after { background: var(--accent); }
+
+.nav-shut nav, .side-shut aside, .note-shut main { visibility: hidden; overflow: hidden; padding: 0; margin: 0; min-width: 0; }
+.nav-shut main { margin-left: 1.25rem; }
+.side-shut main { margin-right: 1.25rem; }
+.note-shut.nav-shut main, .note-shut.side-shut main { margin: 0; }
+
 @media (max-width: 60rem) {
-  body { grid-template-columns: 12rem minmax(0, 1fr); grid-template-rows: 55% 45%; }
+  #side-edge { display: none; }
+  body { grid-template-columns: var(--nav-col) minmax(0, 1fr); grid-template-rows: 55% 45%; }
   nav { grid-row: 1 / 3; }
   main { margin-right: 0.75rem; padding: 1.5rem 1.5rem 3rem; border-radius: 6px; }
   .tabs { margin-top: 0.6rem; }

@@ -209,6 +209,12 @@ per vault beside the undo history, not in the vault. They are matched by the
 note's path and the question's wording, so renaming the note or rewording the
 question forgets them. The mark is the model's and can be wrong.
 
+After a partial or missed answer, **Add a question about what I missed** asks
+Gemini for a narrower self-test question and proposes adding it to the end of
+that note's list. It must come with a sentence from the note that answers it,
+checked as for follow-ups. The program places it, so nothing else in the note can
+change, and it is written only if you approve it.
+
 **Save practice as a note** proposes a note of your answers and the feedback,
 in `inbox/` if you have one. It is written only if you approve it. A saved note
 is searchable like any other, including anything you got wrong in it.

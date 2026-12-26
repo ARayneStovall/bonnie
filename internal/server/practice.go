@@ -14,6 +14,7 @@ import (
 	"github.com/ARayneStovall/bonnie/internal/edit"
 	"github.com/ARayneStovall/bonnie/internal/index"
 	"github.com/ARayneStovall/bonnie/internal/review"
+	"github.com/ARayneStovall/bonnie/internal/vault"
 )
 
 // drill is one sitting of interview practice.
@@ -23,6 +24,7 @@ type drill struct {
 	follow  string          // the follow-up waiting for an answer
 	asked   map[chat.Question]bool
 	done    []practised
+	missed  *practised // the last round, while a question can be added for it
 }
 
 type practised struct {
@@ -164,6 +166,7 @@ func (s *Server) nextQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	s.drill.asked[q] = true
 	s.drill.current, s.drill.round, s.drill.follow = &q, nil, ""
+	s.drill.missed = nil
 
 	page, err := markdown(q.Text, s.resolve, 0, 0)
 	if err != nil {
@@ -246,6 +249,10 @@ func (s *Server) practiceAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.done = append(d.done, practised{*d.current, round, feedback})
+	if verdict == chat.Partial || verdict == chat.Missed {
+		d.missed = &d.done[len(d.done)-1]
+		result["canAdd"] = true
+	}
 	d.current, d.round, d.follow = nil, nil, ""
 	reply(w, result)
 }
@@ -265,6 +272,60 @@ func (s *Server) record(q chat.Question, verdict string) (int, error) {
 		delete(s.drill.asked, q) // its date decides when it comes back
 	}
 	return days, nil
+}
+
+// addQuestion proposes a new self-test question about what the last answer got
+// wrong. The model writes only the question; where it goes is decided here, and
+// nothing is written until it is approved.
+func (s *Server) addQuestion(w http.ResponseWriter, r *http.Request) {
+	var in struct{}
+	if !body(w, r, &in) {
+		return
+	}
+	if !s.practiceMu.TryLock() {
+		fail(w, http.StatusConflict, errors.New("still working on the last answer"))
+		return
+	}
+	defer s.practiceMu.Unlock()
+	m := s.drill.missed
+	if m == nil {
+		fail(w, http.StatusConflict, errors.New("there is no missed answer to add a question for"))
+		return
+	}
+	path := m.question.Path
+	question, err := chat.SuggestQuestion(r.Context(), s.model, s.index, path, m.round, m.feedback.Text)
+	if err != nil {
+		fail(w, http.StatusBadGateway, err)
+		return
+	}
+	if question == "" {
+		reply(w, map[string]any{"none": true})
+		return
+	}
+	source, err := s.editor.Source(path)
+	if err != nil {
+		fail(w, http.StatusConflict, err)
+		return
+	}
+	text, ok := chat.AppendQuestion(source, question)
+	if !ok {
+		fail(w, http.StatusConflict, errors.New("the note's list of questions isn't there any more"))
+		return
+	}
+	p, err := s.editor.Rewrite(path, vault.Hash(source), text)
+	if err != nil {
+		fail(w, http.StatusConflict, err)
+		return
+	}
+	p.Reasons = []string{"Add a practice question about what you missed"}
+	s.drill.missed = nil // one for each miss
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next++
+	id := strconv.Itoa(s.next)
+	s.pending[id] = p
+	s.order = append(s.order, id)
+	reply(w, map[string]any{"proposal": view(id, p)})
 }
 
 // savePractice proposes a note of this sitting. Like any change, nothing is

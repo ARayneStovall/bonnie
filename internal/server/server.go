@@ -57,6 +57,10 @@ type Server struct {
 	events  []string // for the next question
 	next    int
 
+	saveID string // the latest proposed practice note
+	saving int    // how many finished questions it covers
+	saved  int    // how many are in an approved one
+
 	syncMu    sync.Mutex
 	signature string
 	version   int // goes up when the notes change
@@ -153,6 +157,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/practice/next", s.nextQuestion)
 	api.HandleFunc("POST /api/practice/answer", s.practiceAnswer)
 	api.HandleFunc("POST /api/practice/hint", s.hint)
+	api.HandleFunc("POST /api/practice/retry", s.retry)
 	api.HandleFunc("POST /api/practice/add-question", s.addQuestion)
 	api.HandleFunc("POST /api/practice/save", s.savePractice)
 

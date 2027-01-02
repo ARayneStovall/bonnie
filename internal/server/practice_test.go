@@ -223,3 +223,55 @@ func TestHintAndNotKnowing(t *testing.T) {
 		t.Error("replies left:", len(model))
 	}
 }
+
+func TestSayItBackAndSave(t *testing.T) {
+	model := script{
+		{Text: "The first one in leaves first [S1]."}, {Text: "Yes [S1].\nVERDICT: right"},
+		{Text: "NONE"}, {Text: "Yes [S1].\nVERDICT: right"},
+	}
+	s, do, root := setup(t, &model)
+	text := "# Queue\n\n## Order\nFirst in, first out.\n\n## Questions to test myself\n\n1. What order?\n"
+	if err := os.WriteFile(filepath.Join(root, "ds/Queue.md"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	next := func() { do("POST", "/api/practice/next", `{"topic":"ds/Queue.md"}`) }
+
+	next()
+	if code, _ := do("POST", "/api/practice/retry", `{}`); code != http.StatusConflict {
+		t.Error("retry before answering:", code)
+	}
+	if _, body := do("POST", "/api/practice/answer", `{"unknown":true}`); !strings.Contains(body, `"canRetry":true`) {
+		t.Fatal("not offered:", body)
+	}
+	if code, body := do("POST", "/api/practice/retry", `{}`); code != http.StatusOK || !strings.Contains(body, "What order?") {
+		t.Fatal("retry:", code, body)
+	}
+	// Feedback only: no follow-up, and the question's date stays.
+	if _, body := do("POST", "/api/practice/answer", `{"text":"fifo"}`); !strings.Contains(body, "This time: right") || strings.Contains(body, "againIn") {
+		t.Fatal("said back:", body)
+	}
+
+	// Only one note waits at a time, and an approved one isn't repeated.
+	if code, body := do("POST", "/api/practice/save", `{}`); code != http.StatusOK {
+		t.Fatal("save:", code, body)
+	}
+	if code, _ := do("POST", "/api/practice/save", `{}`); code != http.StatusConflict {
+		t.Error("second save while one waits:", code)
+	}
+	do("POST", "/api/decide", `{"id":"1","approve":true}`)
+	if code, body := do("POST", "/api/practice/save", `{}`); code != http.StatusConflict || !strings.Contains(body, "since you last saved") {
+		t.Fatal("saved twice:", code, body)
+	}
+	s.now = func() time.Time { return time.Now().Add(time.Minute) } // a new file name
+	next()
+	if _, body := do("POST", "/api/practice/answer", `{"text":"new answer"}`); strings.Contains(body, "canRetry") {
+		t.Error("offered after a right answer:", body)
+	}
+	_, body := do("POST", "/api/practice/save", `{}`)
+	if !strings.Contains(body, "new answer") || strings.Contains(body, "I don") {
+		t.Fatal("second note:", body)
+	}
+}
